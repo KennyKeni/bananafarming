@@ -1,3 +1,5 @@
+import { perkMultiplier, type PerkKey } from "../perks/config";
+
 export const DEFAULT_COST_MULTIPLIER = 1.5;
 
 export const UPGRADES = [
@@ -9,10 +11,21 @@ export const UPGRADES = [
   { key: "gstack", name: "Gstack", emoji: "🧠", baseCost: 1000000000, cps: 0, clickPower: 0, costMultiplier: 1.5 },
 ] as const;
 
+export const SPECIALS = [
+  { key: "lootbox", name: "Lootbox", emoji: "🎁", baseCost: 1000, costMultiplier: 10 },
+] as const;
+
 export type UpgradeKey = (typeof UPGRADES)[number]["key"];
 export type UpgradeConfig = (typeof UPGRADES)[number];
+export type SpecialKey = (typeof SPECIALS)[number]["key"];
+export type SpecialConfig = (typeof SPECIALS)[number];
 
 export const UPGRADE_KEYS: readonly UpgradeKey[] = UPGRADES.map((u) => u.key);
+export const SPECIAL_KEYS: readonly SpecialKey[] = SPECIALS.map((s) => s.key);
+
+export function getSpecial(key: string): SpecialConfig | undefined {
+  return SPECIALS.find((s) => s.key === key);
+}
 
 export function costAt(
   baseCost: number,
@@ -24,23 +37,24 @@ export function costAt(
 
 export function totalCps(
   ownedByKey: Partial<Record<UpgradeKey, number>>,
+  perksOwnedByKey: Partial<Record<PerkKey, number>> = {},
 ): number {
-  return UPGRADES.reduce(
-    (sum, u) => sum + u.cps * (ownedByKey[u.key] ?? 0),
-    0,
-  );
+  return UPGRADES.reduce((sum, u) => {
+    const owned = ownedByKey[u.key] ?? 0;
+    if (owned === 0 || u.cps === 0) return sum;
+    return sum + u.cps * owned * perkMultiplier(u.key, perksOwnedByKey);
+  }, 0);
 }
 
 export function totalClickPower(
   ownedByKey: Partial<Record<UpgradeKey, number>>,
+  perksOwnedByKey: Partial<Record<PerkKey, number>> = {},
 ): number {
-  return (
-    1 +
-    UPGRADES.reduce(
-      (sum, u) => sum + u.clickPower * (ownedByKey[u.key] ?? 0),
-      0,
-    )
+  const base = UPGRADES.reduce(
+    (sum, u) => sum + u.clickPower * (ownedByKey[u.key] ?? 0),
+    1,
   );
+  return base * perkMultiplier("click", perksOwnedByKey);
 }
 
 export function getUpgrade(key: string): UpgradeConfig | undefined {

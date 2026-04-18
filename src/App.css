@@ -364,6 +364,110 @@
   font-variant-numeric: tabular-nums;
 }
 
+.shop-divider {
+  border: none;
+  border-top: 1px dashed rgba(243, 179, 74, 0.3);
+  margin: 0.75rem 0;
+}
+
+.perks-collected {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed rgba(243, 179, 74, 0.3);
+}
+
+.perks-collected-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  color: var(--accent);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.perks-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.perk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  background: rgba(196, 141, 58, 0.18);
+  border: 1px solid rgba(243, 179, 74, 0.25);
+  border-radius: 999px;
+  font-size: 0.82rem;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.perk-chip--unlucky {
+  background: rgba(180, 60, 60, 0.18);
+  border-color: rgba(255, 120, 120, 0.35);
+}
+
+.perk-emoji {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.perk-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.perk-chip--unlucky .perk-name {
+  color: #ff9a8a;
+}
+
+.perk-count {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.lootbox-card {
+  max-width: 380px;
+}
+
+.lootbox-reel {
+  --reel-height: 4rem;
+  margin: 0 auto;
+  width: 5rem;
+}
+
+.lootbox-reel .slot-strip-item {
+  font-size: 2.2rem;
+}
+
+.lootbox-result {
+  margin: 0.85rem 0 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.lootbox-result-name {
+  color: var(--accent);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.lootbox-result-mult {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+}
+
+.lootbox-result--unlucky .lootbox-result-name {
+  color: #ff9a8a;
+}
+
 @media (max-width: 767.98px) {
   .upgrades-panel {
     position: fixed;

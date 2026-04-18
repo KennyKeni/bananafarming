@@ -9,6 +9,10 @@ export default defineSchema({
     key: v.string(),
     owned: v.number(),
   }).index("by_key", ["key"]),
+  perks: defineTable({
+    key: v.string(),
+    owned: v.number(),
+  }).index("by_key", ["key"]),
   players: defineTable({
     playerId: v.string(),
     name: v.string(),

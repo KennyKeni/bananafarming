@@ -2,26 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { ADJECTIVES, ANIMALS } from "../../convex/players/names";
+import {
+  LONGEST_SPIN_MS,
+  REEL_DURATIONS_MS,
+  buildStrip,
+} from "./slotUtils";
 
 const SUFFIXES = Array.from({ length: 90 }, (_, i) =>
   (i + 10).toString().padStart(2, "0"),
 );
 
-const REEL_LENGTH = 28;
-const REEL_DURATIONS_MS = [1000, 1250, 1500];
-const LONGEST_SPIN_MS = Math.max(...REEL_DURATIONS_MS);
-
 function pick<T>(pool: readonly T[]): T {
   return pool[Math.floor(Math.random() * pool.length)];
-}
-
-function buildStrip<T>(pool: readonly T[], final: T): T[] {
-  const strip: T[] = [];
-  for (let i = 0; i < REEL_LENGTH - 1; i++) {
-    strip.push(pool[Math.floor(Math.random() * pool.length)]);
-  }
-  strip.push(final);
-  return strip;
 }
 
 type Props = {

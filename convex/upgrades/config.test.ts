@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   DEFAULT_COST_MULTIPLIER,
+  SPECIALS,
   UPGRADES,
   costAt,
   totalClickPower,
@@ -80,4 +81,59 @@ test("totalClickPower ignores passive upgrades and unknown keys", () => {
   expect(
     totalClickPower({ cursor: 10, grandma: 5, zzz: 99 } as never),
   ).toBe(1);
+});
+
+test("totalCps applies a 2x perk to the matching tier", () => {
+  expect(totalCps({ cursor: 1 }, { "cursor-2x": 1 })).toBe(2);
+  expect(totalCps({ cursor: 1 }, { "cursor-2x": 2 })).toBe(4);
+});
+
+test("totalCps applies a 5x rare perk to the matching tier", () => {
+  expect(totalCps({ cursor: 1 }, { "cursor-5x": 1 })).toBe(5);
+});
+
+test("totalCps stacks 2x and 5x perks multiplicatively on the same tier", () => {
+  expect(totalCps({ cursor: 1 }, { "cursor-2x": 1, "cursor-5x": 1 })).toBe(10);
+});
+
+test("totalCps ignores click-target perks when computing cps", () => {
+  expect(totalCps({ cursor: 2 }, { "click-2x": 5 })).toBe(2);
+});
+
+test("totalCps with no perks arg is unchanged", () => {
+  expect(totalCps({ cursor: 2, grandma: 1 })).toBe(2 + 12);
+});
+
+test("totalClickPower applies a 2x click perk to base + upgrades", () => {
+  expect(totalClickPower({}, { "click-2x": 1 })).toBe(2);
+  expect(totalClickPower({ click: 2 }, { "click-2x": 1 })).toBe(6);
+});
+
+test("totalClickPower applies the unlucky 0.5x perk", () => {
+  expect(totalClickPower({ click: 2 }, { unlucky: 1 })).toBe(1.5);
+});
+
+test("totalClickPower stacks click-2x and unlucky neutrally", () => {
+  expect(totalClickPower({ click: 2 }, { "click-2x": 1, unlucky: 1 })).toBe(3);
+});
+
+test("totalClickPower ignores cps-target perks", () => {
+  expect(totalClickPower({ click: 2 }, { "cursor-2x": 5 })).toBe(3);
+});
+
+test("totalClickPower with no perks arg is unchanged", () => {
+  expect(totalClickPower({ click: 3 })).toBe(4);
+});
+
+test("SPECIALS includes a lootbox entry with baseCost 1000 and 10x multiplier", () => {
+  const lootbox = SPECIALS.find((s) => s.key === "lootbox");
+  expect(lootbox).toBeDefined();
+  expect(lootbox!.baseCost).toBe(1000);
+  expect(lootbox!.costMultiplier).toBe(10);
+});
+
+test("costAt works on lootbox cost scaling", () => {
+  expect(costAt(1000, 0, 10)).toBe(1000);
+  expect(costAt(1000, 1, 10)).toBe(10000);
+  expect(costAt(1000, 2, 10)).toBe(100000);
 });
