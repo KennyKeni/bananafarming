@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { totalClickPower, type UpgradeKey } from "./upgrades/config";
-import type { PerkKey } from "./perks/config";
+import { effectiveMultipliers } from "./perks/config";
 import { attributeClick } from "./players";
 
 export const get = query({
@@ -33,12 +33,9 @@ export const increment = mutation({
     for (const row of rows) {
       ownedByKey[row.key as UpgradeKey] = row.owned;
     }
-    const perkRows = await ctx.db.query("perks").collect();
-    const perksOwnedByKey: Partial<Record<PerkKey, number>> = {};
-    for (const row of perkRows) {
-      perksOwnedByKey[row.key as PerkKey] = row.owned;
-    }
-    const gain = totalClickPower(ownedByKey, perksOwnedByKey);
+    const perkRollRows = await ctx.db.query("perkRolls").collect();
+    const multipliers = effectiveMultipliers(perkRollRows);
+    const gain = totalClickPower(ownedByKey, multipliers);
     const existing = await ctx.db.query("counter").first();
     if (existing) {
       await ctx.db.patch(existing._id, { count: existing.count + gain });

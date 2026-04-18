@@ -20,7 +20,8 @@ vi.mock("../../convex/_generated/api", () => ({
     counter: { get: "counter.get", increment: "counter.increment" },
     upgrades: { list: "upgrades.list", buy: "upgrades.buy" },
     perks: {
-      list: "perks.list",
+      multipliers: "perks.multipliers",
+      recentRolls: "perks.recentRolls",
       lootboxCost: "perks.lootboxCost",
       openLootbox: "perks.openLootbox",
     },
@@ -32,8 +33,8 @@ import { UpgradesPanel } from "./UpgradesPanel";
 function mockQueries(opts: {
   count?: number;
   list?: Record<string, { owned: number; cost: number }>;
-  perks?: Record<string, { owned: number }>;
-  lootboxCost?: { owned: number; cost: number };
+  multipliers?: Record<string, number>;
+  lootboxCost?: { cost: number };
 }) {
   mockUseQuery.mockImplementation((name) => {
     if (name === "counter.get") {
@@ -51,23 +52,17 @@ function mockQueries(opts: {
         }
       );
     }
-    if (name === "perks.list") {
-      return opts.perks ?? {
-        "cursor-2x": { owned: 0 },
-        "grandma-2x": { owned: 0 },
-        "farm-2x": { owned: 0 },
-        "mine-2x": { owned: 0 },
-        "click-2x": { owned: 0 },
-        "cursor-5x": { owned: 0 },
-        "grandma-5x": { owned: 0 },
-        "farm-5x": { owned: 0 },
-        "mine-5x": { owned: 0 },
-        "click-5x": { owned: 0 },
-        unlucky: { owned: 0 },
+    if (name === "perks.multipliers") {
+      return opts.multipliers ?? {
+        cursor: 1,
+        grandma: 1,
+        farm: 1,
+        mine: 1,
+        click: 1,
       };
     }
     if (name === "perks.lootboxCost") {
-      return opts.lootboxCost ?? { owned: 0, cost: 1000 };
+      return opts.lootboxCost ?? { cost: 500 };
     }
     return undefined;
   });
@@ -243,21 +238,22 @@ describe("UpgradesPanel", () => {
     expect(screen.getByTestId("special-row-lootbox")).toBeInTheDocument();
   });
 
+  test("lootbox row shows a flat cost (500) that does not scale", () => {
+    mockQueries({ count: 5000 });
+    render(<UpgradesPanel />);
+    const row = screen.getByTestId("special-row-lootbox");
+    expect(within(row).getByText("500")).toBeInTheDocument();
+  });
+
   test("lootbox row is disabled when count is below the cost", () => {
-    mockQueries({ count: 100, lootboxCost: { owned: 0, cost: 1000 } });
+    mockQueries({ count: 100 });
     render(<UpgradesPanel />);
     expect(screen.getByTestId("special-row-lootbox")).toBeDisabled();
   });
 
   test("clicking the lootbox row calls openLootbox with the playerId", async () => {
     mockQueries({ count: 2000 });
-    mockOpenLootbox.mockResolvedValue({
-      key: "cursor-2x",
-      name: "Cursor Boost",
-      emoji: "👆",
-      target: "cursor",
-      multiplier: 2,
-    });
+    mockOpenLootbox.mockResolvedValue({ target: "cursor", multiplier: 2 });
     const user = userEvent.setup();
     render(<UpgradesPanel />);
     await user.click(screen.getByTestId("special-row-lootbox"));
@@ -265,29 +261,24 @@ describe("UpgradesPanel", () => {
     expect(mockOpenLootbox).toHaveBeenCalledWith({ playerId: "test-player" });
   });
 
-  test("perks section is hidden when no perks are owned", () => {
+  test("perks section is hidden when all multipliers are 1", () => {
     mockQueries({ count: 0 });
     render(<UpgradesPanel />);
     expect(screen.queryByTestId("perks-collected")).not.toBeInTheDocument();
   });
 
-  test("perks section lists only perks with owned > 0", () => {
+  test("perks section lists only targets whose multiplier ≠ 1", () => {
     mockQueries({
       count: 0,
-      perks: {
-        "cursor-2x": { owned: 3 },
-        "grandma-2x": { owned: 0 },
-        unlucky: { owned: 1 },
-        "cursor-5x": { owned: 0 },
-      },
+      multipliers: { cursor: 2.5, grandma: 1, farm: 0.5, mine: 1, click: 1 },
     });
     render(<UpgradesPanel />);
     const section = screen.getByTestId("perks-collected");
-    expect(within(section).getByText(/Cursor Boost/i)).toBeInTheDocument();
-    expect(within(section).getByText(/×3/)).toBeInTheDocument();
-    expect(within(section).getByText(/Butterfingers/i)).toBeInTheDocument();
-    expect(
-      within(section).queryByText(/Grandma Boost/i),
-    ).not.toBeInTheDocument();
+    expect(within(section).getByText(/Cursor/i)).toBeInTheDocument();
+    expect(within(section).getByText(/2\.5×/)).toBeInTheDocument();
+    expect(within(section).getByText(/Farm/i)).toBeInTheDocument();
+    expect(within(section).getByText(/0\.5×/)).toBeInTheDocument();
+    expect(within(section).queryByText(/Grandma/i)).not.toBeInTheDocument();
+    expect(within(section).queryByText(/Mine/i)).not.toBeInTheDocument();
   });
 });

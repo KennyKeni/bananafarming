@@ -1,99 +1,78 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { PERKS, pickPerk } from "./perks/config";
-import { costAt, getSpecial } from "./upgrades/config";
+import {
+  LOOTBOX_COST,
+  TARGETS,
+  effectiveMultipliers,
+  pickLootboxRoll,
+  type PerkTarget,
+} from "./perks/config";
 
-const LOOTBOX_KEY = "lootbox";
-
-export const list = query({
+export const multipliers = query({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db.query("perks").collect();
-    const ownedByKey: Record<string, number> = {};
-    for (const row of rows) {
-      ownedByKey[row.key] = row.owned;
-    }
-    const result: Record<string, { owned: number }> = {};
-    for (const p of PERKS) {
-      result[p.key] = { owned: ownedByKey[p.key] ?? 0 };
-    }
-    return result;
+    const rows = await ctx.db.query("perkRolls").collect();
+    return effectiveMultipliers(rows);
+  },
+});
+
+export const recentRolls = query({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, { limit }) => {
+    const cap = limit ?? 20;
+    const rows = await ctx.db
+      .query("perkRolls")
+      .withIndex("by_rolledAt")
+      .order("desc")
+      .take(cap);
+    return rows.map((r) => ({
+      target: r.target,
+      multiplier: r.multiplier,
+      rolledAt: r.rolledAt,
+      playerId: r.playerId,
+    }));
   },
 });
 
 export const lootboxCost = query({
   args: {},
-  handler: async (ctx) => {
-    const config = getSpecial(LOOTBOX_KEY);
-    if (!config) throw new ConvexError({ code: "unknown_special", key: LOOTBOX_KEY });
-    const row = await ctx.db
-      .query("upgrades")
-      .withIndex("by_key", (q) => q.eq("key", LOOTBOX_KEY))
-      .first();
-    const owned = row?.owned ?? 0;
-    return {
-      owned,
-      cost: costAt(config.baseCost, owned, config.costMultiplier),
-    };
+  handler: async () => {
+    return { cost: LOOTBOX_COST };
   },
 });
 
 export const openLootbox = mutation({
   args: { playerId: v.string() },
-  handler: async (ctx, _args) => {
-    const config = getSpecial(LOOTBOX_KEY);
-    if (!config) {
-      throw new ConvexError({ code: "unknown_special", key: LOOTBOX_KEY });
-    }
-    const lootboxRow = await ctx.db
-      .query("upgrades")
-      .withIndex("by_key", (q) => q.eq("key", LOOTBOX_KEY))
-      .first();
-    const owned = lootboxRow?.owned ?? 0;
-    const cost = costAt(config.baseCost, owned, config.costMultiplier);
-
+  handler: async (ctx, { playerId }) => {
     const counter = await ctx.db.query("counter").first();
     if (!counter) {
       throw new ConvexError({
         code: "insufficient_funds",
-        key: LOOTBOX_KEY,
-        cost,
+        cost: LOOTBOX_COST,
         have: 0,
       });
     }
-    if (counter.count < cost) {
+    if (counter.count < LOOTBOX_COST) {
       throw new ConvexError({
         code: "insufficient_funds",
-        key: LOOTBOX_KEY,
-        cost,
+        cost: LOOTBOX_COST,
         have: counter.count,
       });
     }
 
-    await ctx.db.patch(counter._id, { count: counter.count - cost });
-    if (lootboxRow) {
-      await ctx.db.patch(lootboxRow._id, { owned: owned + 1 });
-    } else {
-      await ctx.db.insert("upgrades", { key: LOOTBOX_KEY, owned: 1 });
-    }
+    await ctx.db.patch(counter._id, { count: counter.count - LOOTBOX_COST });
 
-    const rolled = pickPerk(Math.random());
-    const perkRow = await ctx.db
-      .query("perks")
-      .withIndex("by_key", (q) => q.eq("key", rolled.key))
-      .first();
-    if (perkRow) {
-      await ctx.db.patch(perkRow._id, { owned: perkRow.owned + 1 });
-    } else {
-      await ctx.db.insert("perks", { key: rolled.key, owned: 1 });
-    }
-
-    return {
-      key: rolled.key,
-      name: rolled.name,
-      emoji: rolled.emoji,
+    const rolled = pickLootboxRoll(Math.random(), Math.random());
+    await ctx.db.insert("perkRolls", {
       target: rolled.target,
       multiplier: rolled.multiplier,
-    };
+      rolledAt: Date.now(),
+      playerId,
+    });
+
+    return rolled;
   },
 });
+
+// Compile-time reference so TARGETS stays tree-shakeable but typed.
+export const _targets: readonly PerkTarget[] = TARGETS;

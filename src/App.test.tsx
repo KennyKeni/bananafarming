@@ -31,7 +31,8 @@ vi.mock("../convex/_generated/api", () => ({
       activeCount: "players.activeCount",
     },
     perks: {
-      list: "perks.list",
+      multipliers: "perks.multipliers",
+      recentRolls: "perks.recentRolls",
       lootboxCost: "perks.lootboxCost",
       openLootbox: "perks.openLootbox",
     },
@@ -52,20 +53,14 @@ beforeEach(() => {
   });
   queryResults.set("players.topLeaderboard", { top: [], you: null });
   queryResults.set("players.activeCount", 0);
-  queryResults.set("perks.list", {
-    "cursor-2x": { owned: 0 },
-    "grandma-2x": { owned: 0 },
-    "farm-2x": { owned: 0 },
-    "mine-2x": { owned: 0 },
-    "click-2x": { owned: 0 },
-    "cursor-5x": { owned: 0 },
-    "grandma-5x": { owned: 0 },
-    "farm-5x": { owned: 0 },
-    "mine-5x": { owned: 0 },
-    "click-5x": { owned: 0 },
-    unlucky: { owned: 0 },
+  queryResults.set("perks.multipliers", {
+    cursor: 1,
+    grandma: 1,
+    farm: 1,
+    mine: 1,
+    click: 1,
   });
-  queryResults.set("perks.lootboxCost", { owned: 0, cost: 1000 });
+  queryResults.set("perks.lootboxCost", { cost: 500 });
   // Claimed player — slot machine hidden
   queryResults.set("players.me", {
     _id: "p1",

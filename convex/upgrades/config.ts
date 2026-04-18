@@ -1,4 +1,4 @@
-import { perkMultiplier, type PerkKey } from "../perks/config";
+import type { PerkTarget } from "../perks/config";
 
 export const DEFAULT_COST_MULTIPLIER = 1.5;
 
@@ -12,7 +12,7 @@ export const UPGRADES = [
 ] as const;
 
 export const SPECIALS = [
-  { key: "lootbox", name: "Lootbox", emoji: "🎁", baseCost: 1000, costMultiplier: 10 },
+  { key: "lootbox", name: "Lootbox", emoji: "🎁", baseCost: 500, costMultiplier: 1 },
 ] as const;
 
 export type UpgradeKey = (typeof UPGRADES)[number]["key"];
@@ -37,24 +37,25 @@ export function costAt(
 
 export function totalCps(
   ownedByKey: Partial<Record<UpgradeKey, number>>,
-  perksOwnedByKey: Partial<Record<PerkKey, number>> = {},
+  multipliersByTarget: Partial<Record<PerkTarget, number>> = {},
 ): number {
   return UPGRADES.reduce((sum, u) => {
     const owned = ownedByKey[u.key] ?? 0;
     if (owned === 0 || u.cps === 0) return sum;
-    return sum + u.cps * owned * perkMultiplier(u.key, perksOwnedByKey);
+    const mul = multipliersByTarget[u.key as PerkTarget] ?? 1;
+    return sum + u.cps * owned * mul;
   }, 0);
 }
 
 export function totalClickPower(
   ownedByKey: Partial<Record<UpgradeKey, number>>,
-  perksOwnedByKey: Partial<Record<PerkKey, number>> = {},
+  multipliersByTarget: Partial<Record<PerkTarget, number>> = {},
 ): number {
   const base = UPGRADES.reduce(
     (sum, u) => sum + u.clickPower * (ownedByKey[u.key] ?? 0),
     1,
   );
-  return base * perkMultiplier("click", perksOwnedByKey);
+  return base * (multipliersByTarget.click ?? 1);
 }
 
 export function getUpgrade(key: string): UpgradeConfig | undefined {

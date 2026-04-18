@@ -1,46 +1,81 @@
 import { useEffect, useMemo, useState } from "react";
-import { PERKS } from "../../convex/perks/config";
+import {
+  MULTIPLIERS,
+  TARGETS,
+  TARGET_EMOJIS,
+  type PerkTarget,
+} from "../../convex/perks/config";
 import {
   LONGEST_SPIN_MS,
   REEL_DURATIONS_MS,
   buildStrip,
 } from "./slotUtils";
 
-type RolledPerk = {
-  key: string;
-  name: string;
-  emoji: string;
-  target: string;
+type RolledLoot = {
+  target: PerkTarget;
   multiplier: number;
 };
 
 type Props = {
-  perk: RolledPerk;
+  roll: RolledLoot;
   onClose: () => void;
 };
 
-export function LootboxModal({ perk, onClose }: Props) {
+const TARGET_NAMES: Record<PerkTarget, string> = {
+  cursor: "Cursor",
+  grandma: "Grandma",
+  farm: "Farm",
+  mine: "Mine",
+  click: "Click",
+  gstack: "Gstack",
+};
+
+function formatMul(m: number): string {
+  const rounded = Math.round(m * 100) / 100;
+  return `${rounded}×`;
+}
+
+export function LootboxModal({ roll, onClose }: Props) {
   const [revealed, setRevealed] = useState(false);
 
-  const strip = useMemo(() => {
-    const pool = PERKS.map((p) => p.emoji);
-    return buildStrip(pool, perk.emoji);
-  }, [perk.emoji]);
+  const targetStrip = useMemo(() => {
+    const pool = TARGETS.map((t) => TARGET_EMOJIS[t]);
+    return buildStrip(pool, TARGET_EMOJIS[roll.target]);
+  }, [roll.target]);
+
+  const multiplierStrip = useMemo(() => {
+    const pool = MULTIPLIERS.map((m) => formatMul(m));
+    return buildStrip(pool, formatMul(roll.multiplier));
+  }, [roll.multiplier]);
 
   useEffect(() => {
     const t = setTimeout(() => setRevealed(true), LONGEST_SPIN_MS + 50);
     return () => clearTimeout(t);
-  }, [perk.key]);
+  }, [roll.target, roll.multiplier]);
 
-  const finalIndex = strip.length - 1;
-  const style = !revealed
+  const targetFinalIdx = targetStrip.length - 1;
+  const mulFinalIdx = multiplierStrip.length - 1;
+  const targetStyle = !revealed
     ? ({
-        "--spin-end": `calc(${-finalIndex} * var(--reel-height))`,
+        "--spin-end": `calc(${-targetFinalIdx} * var(--reel-height))`,
+        "--spin-duration": `${REEL_DURATIONS_MS[0]}ms`,
+      } as React.CSSProperties)
+    : undefined;
+  const mulStyle = !revealed
+    ? ({
+        "--spin-end": `calc(${-mulFinalIdx} * var(--reel-height))`,
         "--spin-duration": `${REEL_DURATIONS_MS[2]}ms`,
       } as React.CSSProperties)
     : undefined;
 
-  const multiplierLabel = `${perk.multiplier}×`;
+  const isNerf = roll.multiplier < 1;
+  const headline = revealed
+    ? isNerf
+      ? "Oof."
+      : roll.multiplier >= 5
+        ? "JACKPOT!"
+        : "Nice!"
+    : "Rolling…";
 
   return (
     <div
@@ -50,29 +85,50 @@ export function LootboxModal({ perk, onClose }: Props) {
       aria-label="Lootbox reveal"
     >
       <div className="slot-card lootbox-card">
-        <h2 className="slot-title">
-          {revealed ? "You got…" : "Opening lootbox…"}
-        </h2>
-        <div className="slot-reels" aria-live="polite">
-          <div className="slot-reel lootbox-reel">
+        <h2 className="slot-title">{headline}</h2>
+        <div className="slot-reels lootbox-reels" aria-live="polite">
+          <div className="slot-reel lootbox-reel" data-testid="lootbox-reel-target">
             <div
               className={`slot-strip${!revealed ? " slot-strip--spinning" : ""}`}
-              style={style}
+              style={targetStyle}
             >
-              {strip.map((emoji, i) => (
+              {targetStrip.map((emoji, i) => (
                 <div className="slot-strip-item" key={i}>
                   {emoji}
                 </div>
               ))}
             </div>
           </div>
+          <div
+            className="slot-reel lootbox-reel lootbox-reel--sep"
+            aria-hidden="true"
+          >
+            <div className="slot-strip">
+              <div className="slot-strip-item">×</div>
+            </div>
+          </div>
+          <div
+            className="slot-reel lootbox-reel lootbox-reel--mul"
+            data-testid="lootbox-reel-multiplier"
+          >
+            <div
+              className={`slot-strip${!revealed ? " slot-strip--spinning" : ""}`}
+              style={mulStyle}
+            >
+              {multiplierStrip.map((label, i) => (
+                <div className="slot-strip-item" key={i}>
+                  {label}
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
         <p
-          className={`lootbox-result${perk.multiplier < 1 ? " lootbox-result--unlucky" : ""}`}
+          className={`lootbox-result${isNerf ? " lootbox-result--unlucky" : ""}`}
           data-testid="lootbox-result"
         >
-          <span className="lootbox-result-name">{perk.name}</span>
-          <span className="lootbox-result-mult">{multiplierLabel}</span>
+          <span className="lootbox-result-name">{TARGET_NAMES[roll.target]}</span>
+          <span className="lootbox-result-mult">{formatMul(roll.multiplier)}</span>
         </p>
         <div className="slot-actions">
           <button
@@ -81,11 +137,7 @@ export function LootboxModal({ perk, onClose }: Props) {
             onClick={onClose}
             disabled={!revealed}
           >
-            {revealed
-              ? perk.multiplier >= 1
-                ? "Nice!"
-                : "Ouch, close"
-              : "Spinning…"}
+            {revealed ? (isNerf ? "Ouch, close" : "Nice!") : "Spinning…"}
           </button>
         </div>
       </div>

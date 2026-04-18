@@ -196,11 +196,16 @@ test("rate limit is per-player: other players are not affected", async () => {
   }
 });
 
-test("increment applies click-2x perk to the gain", async () => {
+test("increment applies a click-target perkRoll multiplier to the gain", async () => {
   const t = convexTest(schema);
   await t.run(async (ctx) => {
     await ctx.db.insert("counter", { count: 0 });
-    await ctx.db.insert("perks", { key: "click-2x", owned: 1 });
+    await ctx.db.insert("perkRolls", {
+      target: "click",
+      multiplier: 2,
+      rolledAt: 1,
+      playerId: "rolled",
+    });
   });
   await t.mutation(api.counter.increment, { playerId: "p-perk" });
   const result = await t.query(api.counter.get);
@@ -212,17 +217,45 @@ test("increment applies click-2x perk to the gain", async () => {
   expect(players[0].clickBananas).toBe(2);
 });
 
-test("increment applies unlucky 0.5x perk to click power", async () => {
+test("increment applies a sub-1 multiplier (unlucky roll)", async () => {
   const t = convexTest(schema);
   await t.run(async (ctx) => {
     await ctx.db.insert("counter", { count: 0 });
     await ctx.db.insert("upgrades", { key: "click", owned: 3 });
-    await ctx.db.insert("perks", { key: "unlucky", owned: 1 });
+    await ctx.db.insert("perkRolls", {
+      target: "click",
+      multiplier: 0.5,
+      rolledAt: 1,
+      playerId: "rolled",
+    });
   });
   await t.mutation(api.counter.increment, { playerId: "p-unlucky" });
   const result = await t.query(api.counter.get);
   // (1 + 3) * 0.5 = 2
   expect(result?.count).toBe(2);
+});
+
+test("increment stacks multiple click rolls multiplicatively", async () => {
+  const t = convexTest(schema);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 0 });
+    await ctx.db.insert("perkRolls", {
+      target: "click",
+      multiplier: 2,
+      rolledAt: 1,
+      playerId: "a",
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "click",
+      multiplier: 3,
+      rolledAt: 2,
+      playerId: "b",
+    });
+  });
+  await t.mutation(api.counter.increment, { playerId: "p-stack" });
+  const result = await t.query(api.counter.get);
+  // base 1 * 2 * 3 = 6
+  expect(result?.count).toBe(6);
 });
 
 test("reset does NOT touch the players table", async () => {

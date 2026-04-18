@@ -2,7 +2,11 @@ import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { SPECIALS, UPGRADES } from "../../convex/upgrades/config";
-import { PERKS, type PerkKey } from "../../convex/perks/config";
+import {
+  TARGETS,
+  TARGET_EMOJIS,
+  type PerkTarget,
+} from "../../convex/perks/config";
 import { usePlayerId } from "../hooks/usePlayerId";
 import { LootboxModal } from "./LootboxModal";
 
@@ -16,13 +20,24 @@ type Props = {
   onMobileToggle?: () => void;
 };
 
-type RolledPerk = {
-  key: string;
-  name: string;
-  emoji: string;
-  target: string;
+type RolledLoot = {
+  target: PerkTarget;
   multiplier: number;
 };
+
+const TARGET_LABELS: Record<PerkTarget, string> = {
+  cursor: "Cursor",
+  grandma: "Grandma",
+  farm: "Farm",
+  mine: "Mine",
+  click: "Click",
+  gstack: "Gstack",
+};
+
+function formatMul(m: number): string {
+  const rounded = Math.round(m * 100) / 100;
+  return `${rounded}×`;
+}
 
 export function UpgradesPanel({
   desktopExpanded = true,
@@ -34,13 +49,13 @@ export function UpgradesPanel({
   const playerId = usePlayerId();
   const counter = useQuery(api.counter.get);
   const list = useQuery(api.upgrades.list);
-  const perksList = useQuery(api.perks.list);
+  const multipliers = useQuery(api.perks.multipliers);
   const lootboxInfo = useQuery(api.perks.lootboxCost);
   const buy = useMutation(api.upgrades.buy);
   const openLootbox = useMutation(api.perks.openLootbox);
   const [internalOpen, setInternalOpen] = useState(false);
   const [opening, setOpening] = useState(false);
-  const [rolled, setRolled] = useState<RolledPerk | null>(null);
+  const [rolled, setRolled] = useState<RolledLoot | null>(null);
   const mobileOpen = mobileOpenProp ?? internalOpen;
   const toggleMobile = onMobileToggle ?? (() => setInternalOpen((v) => !v));
   const pillHidden = !!mobileAnyOpen;
@@ -61,7 +76,7 @@ export function UpgradesPanel({
     if (lootboxDisabled) return;
     setOpening(true);
     try {
-      const result = (await openLootbox({ playerId })) as RolledPerk;
+      const result = (await openLootbox({ playerId })) as RolledLoot;
       setRolled(result);
     } catch {
       // swallow — error state could be displayed later
@@ -70,8 +85,8 @@ export function UpgradesPanel({
     }
   };
 
-  const ownedPerks = perksList
-    ? PERKS.filter((p) => (perksList[p.key as PerkKey]?.owned ?? 0) > 0)
+  const interestingTargets = multipliers
+    ? TARGETS.filter((t) => (multipliers[t] ?? 1) !== 1)
     : [];
 
   return (
@@ -171,36 +186,36 @@ export function UpgradesPanel({
                     <span className="upgrade-name">{lootbox.name}</span>
                     <span className="upgrade-meta">
                       <span className="upgrade-cost">{lootboxCost}</span>
-                      <span className="upgrade-cps">random perk</span>
+                      <span className="upgrade-cps">
+                        random 0.1×–10× to one tier
+                      </span>
                     </span>
-                  </span>
-                  <span className="upgrade-owned">
-                    opened: {lootboxInfo?.owned ?? 0}
                   </span>
                 </button>
               </li>
             </ul>
-            {ownedPerks.length > 0 && (
+            {interestingTargets.length > 0 && (
               <section
                 className="perks-collected"
                 data-testid="perks-collected"
-                aria-label="Collected perks"
+                aria-label="Active perk multipliers"
               >
                 <h3 className="perks-collected-title">Perks</h3>
                 <ul className="perks-list">
-                  {ownedPerks.map((p) => {
-                    const owned = perksList![p.key as PerkKey].owned;
+                  {interestingTargets.map((t) => {
+                    const mul = multipliers![t];
+                    const unlucky = mul < 1;
                     return (
                       <li
-                        key={p.key}
-                        className={`perk-chip${p.multiplier < 1 ? " perk-chip--unlucky" : ""}`}
-                        data-testid={`perk-chip-${p.key}`}
+                        key={t}
+                        className={`perk-chip${unlucky ? " perk-chip--unlucky" : ""}`}
+                        data-testid={`perk-chip-${t}`}
                       >
                         <span className="perk-emoji" aria-hidden="true">
-                          {p.emoji}
+                          {TARGET_EMOJIS[t]}
                         </span>
-                        <span className="perk-name">{p.name}</span>
-                        <span className="perk-count">×{owned}</span>
+                        <span className="perk-name">{TARGET_LABELS[t]}</span>
+                        <span className="perk-count">{formatMul(mul)}</span>
                       </li>
                     );
                   })}
@@ -211,7 +226,7 @@ export function UpgradesPanel({
         </div>
       </aside>
       {rolled && (
-        <LootboxModal perk={rolled} onClose={() => setRolled(null)} />
+        <LootboxModal roll={rolled} onClose={() => setRolled(null)} />
       )}
     </>
   );

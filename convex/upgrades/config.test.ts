@@ -83,57 +83,51 @@ test("totalClickPower ignores passive upgrades and unknown keys", () => {
   ).toBe(1);
 });
 
-test("totalCps applies a 2x perk to the matching tier", () => {
-  expect(totalCps({ cursor: 1 }, { "cursor-2x": 1 })).toBe(2);
-  expect(totalCps({ cursor: 1 }, { "cursor-2x": 2 })).toBe(4);
+test("totalCps applies a per-target multiplier", () => {
+  expect(totalCps({ cursor: 1 }, { cursor: 2 })).toBe(2);
+  expect(totalCps({ cursor: 1 }, { cursor: 0.5 })).toBe(0.5);
 });
 
-test("totalCps applies a 5x rare perk to the matching tier", () => {
-  expect(totalCps({ cursor: 1 }, { "cursor-5x": 1 })).toBe(5);
-});
-
-test("totalCps stacks 2x and 5x perks multiplicatively on the same tier", () => {
-  expect(totalCps({ cursor: 1 }, { "cursor-2x": 1, "cursor-5x": 1 })).toBe(10);
-});
-
-test("totalCps ignores click-target perks when computing cps", () => {
-  expect(totalCps({ cursor: 2 }, { "click-2x": 5 })).toBe(2);
-});
-
-test("totalCps with no perks arg is unchanged", () => {
+test("totalCps with no multipliers arg is unchanged", () => {
   expect(totalCps({ cursor: 2, grandma: 1 })).toBe(2 + 12);
 });
 
-test("totalClickPower applies a 2x click perk to base + upgrades", () => {
-  expect(totalClickPower({}, { "click-2x": 1 })).toBe(2);
-  expect(totalClickPower({ click: 2 }, { "click-2x": 1 })).toBe(6);
+test("totalCps ignores click-target multiplier when computing cps", () => {
+  expect(totalCps({ cursor: 2 }, { click: 5 })).toBe(2);
 });
 
-test("totalClickPower applies the unlucky 0.5x perk", () => {
-  expect(totalClickPower({ click: 2 }, { unlucky: 1 })).toBe(1.5);
+test("totalCps applies each target's multiplier independently", () => {
+  expect(
+    totalCps({ cursor: 3, grandma: 2 }, { cursor: 2, grandma: 10 }),
+  ).toBe(3 * 1 * 2 + 2 * 12 * 10);
 });
 
-test("totalClickPower stacks click-2x and unlucky neutrally", () => {
-  expect(totalClickPower({ click: 2 }, { "click-2x": 1, unlucky: 1 })).toBe(3);
+test("totalClickPower applies the click multiplier to base + upgrades", () => {
+  expect(totalClickPower({}, { click: 2 })).toBe(2);
+  expect(totalClickPower({ click: 2 }, { click: 2 })).toBe(6);
 });
 
-test("totalClickPower ignores cps-target perks", () => {
-  expect(totalClickPower({ click: 2 }, { "cursor-2x": 5 })).toBe(3);
+test("totalClickPower applies a sub-1 multiplier (unlucky)", () => {
+  expect(totalClickPower({ click: 3 }, { click: 0.5 })).toBe(2);
 });
 
-test("totalClickPower with no perks arg is unchanged", () => {
+test("totalClickPower ignores cps-target multipliers", () => {
+  expect(totalClickPower({ click: 2 }, { cursor: 5 })).toBe(3);
+});
+
+test("totalClickPower with no multipliers arg is unchanged", () => {
   expect(totalClickPower({ click: 3 })).toBe(4);
 });
 
-test("SPECIALS includes a lootbox entry with baseCost 1000 and 10x multiplier", () => {
+test("SPECIALS includes a lootbox entry with baseCost 500 and 1x (flat) multiplier", () => {
   const lootbox = SPECIALS.find((s) => s.key === "lootbox");
   expect(lootbox).toBeDefined();
-  expect(lootbox!.baseCost).toBe(1000);
-  expect(lootbox!.costMultiplier).toBe(10);
+  expect(lootbox!.baseCost).toBe(500);
+  expect(lootbox!.costMultiplier).toBe(1);
 });
 
-test("costAt works on lootbox cost scaling", () => {
-  expect(costAt(1000, 0, 10)).toBe(1000);
-  expect(costAt(1000, 1, 10)).toBe(10000);
-  expect(costAt(1000, 2, 10)).toBe(100000);
+test("costAt with multiplier 1 returns baseCost regardless of owned", () => {
+  expect(costAt(500, 0, 1)).toBe(500);
+  expect(costAt(500, 5, 1)).toBe(500);
+  expect(costAt(500, 100, 1)).toBe(500);
 });

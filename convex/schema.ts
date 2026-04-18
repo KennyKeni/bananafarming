@@ -13,6 +13,14 @@ export default defineSchema({
     key: v.string(),
     owned: v.number(),
   }).index("by_key", ["key"]),
+  perkRolls: defineTable({
+    target: v.string(),
+    multiplier: v.number(),
+    rolledAt: v.number(),
+    playerId: v.string(),
+  })
+    .index("by_target", ["target"])
+    .index("by_rolledAt", ["rolledAt"]),
   players: defineTable({
     playerId: v.string(),
     name: v.string(),

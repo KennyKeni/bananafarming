@@ -1,6 +1,6 @@
 import { internalMutation } from "./_generated/server";
 import { totalCps, type UpgradeKey } from "./upgrades/config";
-import type { PerkKey } from "./perks/config";
+import { effectiveMultipliers } from "./perks/config";
 
 export const tickOnce = internalMutation({
   args: {},
@@ -12,12 +12,9 @@ export const tickOnce = internalMutation({
     for (const row of rows) {
       ownedByKey[row.key as UpgradeKey] = row.owned;
     }
-    const perkRows = await ctx.db.query("perks").collect();
-    const perksOwnedByKey: Partial<Record<PerkKey, number>> = {};
-    for (const row of perkRows) {
-      perksOwnedByKey[row.key as PerkKey] = row.owned;
-    }
-    const cps = totalCps(ownedByKey, perksOwnedByKey);
+    const perkRollRows = await ctx.db.query("perkRolls").collect();
+    const multipliers = effectiveMultipliers(perkRollRows);
+    const cps = totalCps(ownedByKey, multipliers);
     if (cps <= 0) return;
     await ctx.db.patch(counter._id, { count: counter.count + cps });
   },
