@@ -37,21 +37,33 @@ export type LootboxRoll = {
   multiplier: number;
 };
 
+export const PITY_K = 0.15;
+export const PITY_CAP = 0.4;
+
+export function pityFactor(opens: number): number {
+  if (opens <= 0) return 0;
+  return Math.min(PITY_CAP, PITY_K * Math.log(1 + opens));
+}
+
+const POSITIVE_MULTIPLIERS: readonly number[] = MULTIPLIERS.filter(
+  (m) => m > 1,
+);
+
 export function pickLootboxRoll(
   rngTarget: number,
   rngMul: number,
+  rngPity: number = 1,
+  pity: number = 0,
 ): LootboxRoll {
   const tIdx = Math.min(
     TARGETS.length - 1,
     Math.floor(rngTarget * TARGETS.length),
   );
-  const mIdx = Math.min(
-    MULTIPLIERS.length - 1,
-    Math.floor(rngMul * MULTIPLIERS.length),
-  );
+  const pool = rngPity < pity ? POSITIVE_MULTIPLIERS : MULTIPLIERS;
+  const mIdx = Math.min(pool.length - 1, Math.floor(rngMul * pool.length));
   return {
     target: TARGETS[tIdx],
-    multiplier: MULTIPLIERS[mIdx],
+    multiplier: pool[mIdx],
   };
 }
 
@@ -96,10 +108,14 @@ export type CritboxRoll = {
 export function pickCritboxRoll(
   rngChance: number,
   rngMult: number,
+  rngPity: number = 1,
+  pity: number = 0,
 ): CritboxRoll {
+  const forcePositive = rngPity < pity;
   return {
-    chance: rngChance < 0.5 ? -CRIT_CHANCE_DELTA : CRIT_CHANCE_DELTA,
-    mult: rngMult < 0.5 ? -CRIT_MULT_DELTA : CRIT_MULT_DELTA,
+    chance:
+      forcePositive || rngChance >= 0.5 ? CRIT_CHANCE_DELTA : -CRIT_CHANCE_DELTA,
+    mult: forcePositive || rngMult >= 0.5 ? CRIT_MULT_DELTA : -CRIT_MULT_DELTA,
   };
 }
 

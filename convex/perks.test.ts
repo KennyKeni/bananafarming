@@ -746,3 +746,87 @@ test("critboxCost ignores non-crit rolls", async () => {
   const result = await t.query(api.perks.critboxCost, SC);
   expect(result.cost).toBe(CRITBOX_COST);
 });
+
+test("openLootbox applies pity bias after many opens (forces positive mul)", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 1e9, serverId });
+    // 15 prior opens → pity at the 0.4 cap
+    for (let i = 0; i < 15; i++) {
+      await ctx.db.insert("perkRolls", {
+        target: "cursor",
+        multiplier: 2,
+        rolledAt: i,
+        playerId: "p1",
+        serverId,
+      });
+    }
+  });
+  // Math.random sequence: rngTarget=0.3, rngMul=0 (would normally pick 0.25),
+  //                      rngPity=0 (pity fires at cap 0.4).
+  const spy = vi
+    .spyOn(Math, "random")
+    .mockReturnValueOnce(0.3)
+    .mockReturnValueOnce(0)
+    .mockReturnValueOnce(0);
+  try {
+    const rolled = await t.mutation(api.perks.openLootbox, SC);
+    expect(rolled.multiplier).toBeGreaterThan(1);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("openLootbox with 0 prior opens has no pity (allows nerfs)", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 1e9, serverId });
+  });
+  // rngTarget=0.3, rngMul=0, rngPity=0 → pity is 0, so rngPity<pity is false,
+  // full table is used, rngMul=0 picks 0.25
+  const spy = vi
+    .spyOn(Math, "random")
+    .mockReturnValueOnce(0.3)
+    .mockReturnValueOnce(0)
+    .mockReturnValueOnce(0);
+  try {
+    const rolled = await t.mutation(api.perks.openLootbox, SC);
+    expect(rolled.multiplier).toBe(0.25);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test("openCritbox applies pity bias after many opens (forces positive outcomes)", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 1e9, serverId });
+    // 15 crit opens prior → pity at cap
+    for (let i = 0; i < 15; i++) {
+      await ctx.db.insert("perkRolls", {
+        target: "crit",
+        multiplier: 0.01,
+        rolledAt: i,
+        playerId: "p1",
+        serverId,
+      });
+    }
+  });
+  // rngChance=0, rngMult=0 would normally yield both negative. Pity fires
+  // when rngPity < pity, so pass rngPity=0 (pity >= ~0.4).
+  const spy = vi
+    .spyOn(Math, "random")
+    .mockReturnValueOnce(0)
+    .mockReturnValueOnce(0)
+    .mockReturnValueOnce(0);
+  try {
+    const rolled = await t.mutation(api.perks.openCritbox, SC);
+    expect(rolled.chance).toBe(CRIT_CHANCE_DELTA);
+    expect(rolled.mult).toBe(CRIT_MULT_DELTA);
+  } finally {
+    spy.mockRestore();
+  }
+});

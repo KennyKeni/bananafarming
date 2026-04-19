@@ -280,3 +280,72 @@ test("effectiveCritMultiplier has no upper clamp", () => {
   }));
   expect(effectiveCritMultiplier(rolls)).toBe(CRIT_MULT_BASE + 25);
 });
+
+test("pityFactor is 0 at opens=0, rises logarithmically, and caps", async () => {
+  const { PITY_CAP, pityFactor } = await import("./config");
+  expect(pityFactor(0)).toBe(0);
+  expect(pityFactor(1)).toBeGreaterThan(0);
+  expect(pityFactor(5)).toBeGreaterThan(pityFactor(1));
+  expect(pityFactor(10)).toBeGreaterThan(pityFactor(5));
+  expect(pityFactor(10_000)).toBe(PITY_CAP);
+  // monotonic non-decreasing
+  for (let n = 0; n < 50; n++) {
+    expect(pityFactor(n + 1)).toBeGreaterThanOrEqual(pityFactor(n));
+  }
+});
+
+test("pityFactor plateaus — growth flattens out fast after the cap", async () => {
+  const { PITY_CAP, pityFactor } = await import("./config");
+  expect(pityFactor(100)).toBe(PITY_CAP);
+  expect(pityFactor(1000)).toBe(PITY_CAP);
+});
+
+test("pickLootboxRoll with pity=0 behaves identically to the no-pity call", () => {
+  const a = pickLootboxRoll(0.3, 0.2);
+  const b = pickLootboxRoll(0.3, 0.2, 0, 0);
+  expect(a).toEqual(b);
+});
+
+test("pickLootboxRoll with pity hitting forces a positive multiplier (>1)", () => {
+  // rngPity < pity → pity fires
+  const r = pickLootboxRoll(0.3, 0, 0, 0.9);
+  expect(r.multiplier).toBeGreaterThan(1);
+});
+
+test("pickLootboxRoll with pity missing falls back to the full multiplier table", () => {
+  // rngPity >= pity → no pity, low rngMul picks smallest multiplier (0.25)
+  const r = pickLootboxRoll(0.3, 0, 0.99, 0.1);
+  expect(r.multiplier).toBe(MULTIPLIERS[0]);
+});
+
+test("pickLootboxRoll pity picks evenly from the positive multipliers when fired", () => {
+  const seen = new Set<number>();
+  for (let i = 0; i < 50; i++) {
+    seen.add(pickLootboxRoll(0.3, i / 50, 0, 1).multiplier);
+  }
+  const positives = MULTIPLIERS.filter((m) => m > 1);
+  for (const m of positives) {
+    expect(seen.has(m)).toBe(true);
+  }
+  for (const m of seen) {
+    expect(m).toBeGreaterThan(1);
+  }
+});
+
+test("pickCritboxRoll with pity=0 behaves identically to the no-pity call", () => {
+  const a = pickCritboxRoll(0.3, 0.2);
+  const b = pickCritboxRoll(0.3, 0.2, 0, 0);
+  expect(a).toEqual(b);
+});
+
+test("pickCritboxRoll with pity hitting forces both chance and mult positive", () => {
+  const r = pickCritboxRoll(0, 0, 0, 1);
+  expect(r.chance).toBe(CRIT_CHANCE_DELTA);
+  expect(r.mult).toBe(CRIT_MULT_DELTA);
+});
+
+test("pickCritboxRoll with pity missing uses normal random 50/50 split", () => {
+  const neg = pickCritboxRoll(0, 0, 0.99, 0.1);
+  expect(neg.chance).toBe(-CRIT_CHANCE_DELTA);
+  expect(neg.mult).toBe(-CRIT_MULT_DELTA);
+});

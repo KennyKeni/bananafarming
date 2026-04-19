@@ -11,6 +11,7 @@ import {
   lootboxCostAt,
   pickCritboxRoll,
   pickLootboxRoll,
+  pityFactor,
   type PerkTarget,
 } from "./perks/config";
 import type { QueryCtx, MutationCtx } from "./_generated/server";
@@ -148,7 +149,13 @@ export const openLootbox = mutation({
 
     await ctx.db.patch(counter._id, { count: counter.count - cost });
 
-    const rolled = pickLootboxRoll(Math.random(), Math.random());
+    const pity = pityFactor(opened);
+    const rolled = pickLootboxRoll(
+      Math.random(),
+      Math.random(),
+      Math.random(),
+      pity,
+    );
     await ctx.db.insert("perkRolls", {
       target: rolled.target,
       multiplier: rolled.multiplier,
@@ -310,7 +317,13 @@ export const openCritbox = mutation({
 
     await ctx.db.patch(counter._id, { count: counter.count - cost });
 
-    const rolled = pickCritboxRoll(Math.random(), Math.random());
+    const pity = pityFactor(opened);
+    const rolled = pickCritboxRoll(
+      Math.random(),
+      Math.random(),
+      Math.random(),
+      pity,
+    );
     const now = Date.now();
     await ctx.db.insert("perkRolls", {
       target: CRIT_TARGET,
