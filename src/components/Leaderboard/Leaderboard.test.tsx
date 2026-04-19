@@ -207,4 +207,39 @@ describe("Leaderboard", () => {
     await user.click(screen.getByRole("button", { name: /^ranks$/i }));
     expect(onMobileToggle).toHaveBeenCalledTimes(1);
   });
+
+  test("applies optimisticBananas to the YouRow when outside top 10", () => {
+    const top: Row[] = Array.from({ length: 10 }, (_, i) => ({
+      playerId: `top-${i}`,
+      name: `Top${i}`,
+      clickBananas: 1000 - i,
+      clickCount: 100,
+    }));
+    setLeaderboard(top, {
+      rank: 42,
+      name: "Me",
+      clickBananas: 50,
+      clickCount: 5,
+    });
+    render(<Leaderboard optimisticBananas={5} />);
+    const youRow = screen.getByTestId("leaderboard-you");
+    // 50 + 5 optimistic = 55
+    expect(youRow.textContent).toContain("55");
+  });
+
+  test("applies optimisticBananas to your row when inside top 10", () => {
+    setLeaderboard(
+      [
+        { playerId: "me", name: "Me", clickBananas: 100, clickCount: 10 },
+        { playerId: "b", name: "Other", clickBananas: 50, clickCount: 5 },
+      ],
+      { rank: 1, name: "Me", clickBananas: 100, clickCount: 10 },
+    );
+    render(<Leaderboard optimisticBananas={3} />);
+    const myRow = screen.getByTestId("leaderboard-row-me");
+    expect(myRow.textContent).toContain("103");
+    const otherRow = screen.getByTestId("leaderboard-row-b");
+    // other player unchanged
+    expect(otherRow.textContent).toContain("50");
+  });
 });

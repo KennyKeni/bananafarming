@@ -21,6 +21,7 @@ type Props = {
   counter: { count: number } | null | undefined;
   upgrades: Record<string, { owned: number; cost: number }> | undefined;
   multipliers: Record<PerkTarget, number> | undefined;
+  optimisticBananas?: number;
   desktopExpanded?: boolean;
   onDesktopToggle?: () => void;
   mobileOpen?: boolean;
@@ -32,6 +33,7 @@ export function UpgradesPanel({
   counter,
   upgrades: list,
   multipliers,
+  optimisticBananas = 0,
   desktopExpanded = true,
   onDesktopToggle,
   mobileOpen: mobileOpenProp,
@@ -57,7 +59,7 @@ export function UpgradesPanel({
     );
   }
 
-  const count = counter?.count ?? 0;
+  const count = (counter?.count ?? 0) + optimisticBananas;
   const lootboxCost = lootboxInfo?.cost ?? lootbox.baseCost;
   const lootboxDisabled = count < lootboxCost || opening;
   const interestingTargets = multipliers

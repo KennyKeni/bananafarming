@@ -14,6 +14,7 @@ const PANEL_BASE =
 
 type Props = {
   activeCount?: number;
+  optimisticBananas?: number;
   desktopExpanded?: boolean;
   onDesktopToggle?: () => void;
   mobileOpen?: boolean;
@@ -23,6 +24,7 @@ type Props = {
 
 export function Leaderboard({
   activeCount,
+  optimisticBananas = 0,
   desktopExpanded = true,
   onDesktopToggle,
   mobileOpen: mobileOpenProp,
@@ -122,22 +124,27 @@ export function Leaderboard({
               </p>
             )}
             <ol className="m-0 flex list-none flex-col gap-[0.45rem] p-0">
-              {top.map((row, i) => (
-                <LeaderboardRow
-                  key={row.playerId}
-                  playerId={row.playerId}
-                  name={row.name}
-                  clickBananas={row.clickBananas}
-                  rank={i + 1}
-                  isYou={row.playerId === playerId}
-                />
-              ))}
+              {top.map((row, i) => {
+                const isYou = row.playerId === playerId;
+                return (
+                  <LeaderboardRow
+                    key={row.playerId}
+                    playerId={row.playerId}
+                    name={row.name}
+                    clickBananas={
+                      row.clickBananas + (isYou ? optimisticBananas : 0)
+                    }
+                    rank={i + 1}
+                    isYou={isYou}
+                  />
+                );
+              })}
             </ol>
             {you && !youInTop && top.length > 0 && (
               <YouRow
                 rank={you.rank}
                 name={you.name}
-                clickBananas={you.clickBananas}
+                clickBananas={you.clickBananas + optimisticBananas}
               />
             )}
           </div>

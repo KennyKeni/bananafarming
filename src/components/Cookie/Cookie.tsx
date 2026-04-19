@@ -25,9 +25,19 @@ type Props = {
   counter: { count: number } | null | undefined;
   upgrades: Record<string, { owned: number; cost: number }> | undefined;
   multipliers: Record<PerkTarget, number> | undefined;
+  pendingOwnClicks: number;
+  pendingOwnClicksRef: React.MutableRefObject<number>;
+  onBumpPending: (delta: 1 | -1) => void;
 };
 
-export function Cookie({ counter, upgrades, multipliers }: Props) {
+export function Cookie({
+  counter,
+  upgrades,
+  multipliers,
+  pendingOwnClicks,
+  pendingOwnClicksRef,
+  onBumpPending,
+}: Props) {
   const playerId = usePlayerId();
   const { code: serverCode } = useServer();
   const increment = useMutation(api.counter.increment);
@@ -35,8 +45,6 @@ export function Cookie({ counter, upgrades, multipliers }: Props) {
   const { popups, spawn } = useClickPopups();
   const [pulsing, setPulsing] = useState(false);
   const prevCountRef = useRef<number | null>(null);
-  const pendingOwnClicksRef = useRef(0);
-  const [pendingOwnClicks, setPendingOwnClicks] = useState(0);
 
   const serverCount = counter?.count ?? 0;
   const ready = counter !== undefined;
@@ -56,12 +64,6 @@ export function Cookie({ counter, upgrades, multipliers }: Props) {
 
   const displayCount = serverCount + pendingOwnClicks * clickPower;
 
-  const bumpPending = (delta: 1 | -1) => {
-    const next = Math.max(0, pendingOwnClicksRef.current + delta);
-    pendingOwnClicksRef.current = next;
-    setPendingOwnClicks(next);
-  };
-
   useEffect(() => {
     if (!ready) return;
     const prev = prevCountRef.current;
@@ -77,7 +79,7 @@ export function Cookie({ counter, upgrades, multipliers }: Props) {
     }
     if (clickPower > 0 && delta === clickPower) {
       if (pendingOwnClicksRef.current > 0) {
-        bumpPending(-1);
+        onBumpPending(-1);
         return;
       }
       const angle = Math.random() * Math.PI * 2;
@@ -89,14 +91,14 @@ export function Cookie({ counter, upgrades, multipliers }: Props) {
         randomRemoteColor(),
       );
     }
-  }, [serverCount, cps, clickPower, ready, spawn]);
+  }, [serverCount, cps, clickPower, ready, spawn, onBumpPending, pendingOwnClicksRef]);
 
   useEffect(() => {
     void ensurePlayer({ playerId, serverCode });
   }, [ensurePlayer, playerId, serverCode]);
 
   const handleClick = () => {
-    bumpPending(1);
+    onBumpPending(1);
     void increment({ playerId, serverCode });
     const angle = Math.random() * Math.PI * 2;
     const radius = 30 + Math.random() * 60;

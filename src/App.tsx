@@ -8,7 +8,13 @@ import { FallingBananas } from "./components/FallingBananas";
 import { SlotMachine } from "./components/Slot";
 import { SettingsButton, ServerSettingsModal } from "./components/ServerSettings";
 import { usePlayerId } from "./hooks/usePlayerId";
+import { usePendingOwnClicks } from "./hooks/usePendingOwnClicks";
 import { ServerProvider, useServer } from "./contexts/ServerContext";
+import {
+  totalClickPower,
+  type UpgradeKey,
+} from "../convex/upgrades/config";
+import type { PerkTarget } from "../convex/perks/config";
 import { cn } from "./lib/cn";
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
@@ -24,12 +30,26 @@ function AppInner() {
   const upgrades = useQuery(api.upgrades.list, { serverCode, playerId });
   const multipliers = useQuery(api.perks.multipliers, { serverCode, playerId });
   const heartbeat = useMutation(api.players.heartbeat);
+  const pendingClicks = usePendingOwnClicks();
   const [expandedSide, setExpandedSide] = useState<SidePanel>("ranks");
   const [mobileOpen, setMobileOpen] = useState<SidePanel | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const needsName = me === null || (me && me.nameClaimedAt == null);
   const anyMobileOpen = mobileOpen !== null;
+
+  const ownedByKey: Partial<Record<UpgradeKey, number>> = {};
+  if (upgrades) {
+    for (const [key, row] of Object.entries(upgrades) as [
+      UpgradeKey,
+      { owned: number },
+    ][]) {
+      ownedByKey[key] = row.owned;
+    }
+  }
+  const mulByTarget = (multipliers ?? {}) as Partial<Record<PerkTarget, number>>;
+  const clickPower = totalClickPower(ownedByKey, mulByTarget);
+  const optimisticBananas = pendingClicks.pending * clickPower;
 
   useEffect(() => {
     void heartbeat({ playerId, serverCode });
@@ -69,11 +89,15 @@ function AppInner() {
             counter={counter}
             upgrades={upgrades}
             multipliers={multipliers}
+            pendingOwnClicks={pendingClicks.pending}
+            pendingOwnClicksRef={pendingClicks.pendingRef}
+            onBumpPending={pendingClicks.bump}
           />
         </div>
         <div className="contents md:flex md:min-h-0 md:flex-col md:justify-center md:gap-4">
           <Leaderboard
             activeCount={activeCount}
+            optimisticBananas={optimisticBananas}
             desktopExpanded={expandedSide === "ranks"}
             onDesktopToggle={() =>
               setExpandedSide((s) => (s === "shop" ? "ranks" : "shop"))
@@ -88,6 +112,7 @@ function AppInner() {
             counter={counter}
             upgrades={upgrades}
             multipliers={multipliers}
+            optimisticBananas={optimisticBananas}
             desktopExpanded={expandedSide === "shop"}
             onDesktopToggle={() =>
               setExpandedSide((s) => (s === "shop" ? "ranks" : "shop"))

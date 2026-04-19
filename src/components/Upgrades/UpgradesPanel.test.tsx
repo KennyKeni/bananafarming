@@ -268,6 +268,23 @@ describe("UpgradesPanel", () => {
     expect(screen.queryByTestId("perks-collected")).not.toBeInTheDocument();
   });
 
+  test("optimisticBananas unlocks an upgrade that would be unaffordable by server count alone", () => {
+    // server count = 8; cursor costs 10; with +5 optimistic → count = 13 → affordable
+    renderPanel(
+      { count: 8, list: { ...DEFAULT_LIST, cursor: { owned: 0, cost: 10 } } },
+      { optimisticBananas: 5 },
+    );
+    expect(screen.getByTestId("upgrade-row-cursor")).toBeEnabled();
+  });
+
+  test("optimisticBananas keeps disabled rows disabled when still short", () => {
+    renderPanel(
+      { count: 8, list: { ...DEFAULT_LIST, cursor: { owned: 0, cost: 10 } } },
+      { optimisticBananas: 1 },
+    );
+    expect(screen.getByTestId("upgrade-row-cursor")).toBeDisabled();
+  });
+
   test("perks section lists only targets whose multiplier ≠ 1", () => {
     renderPanel({
       count: 0,

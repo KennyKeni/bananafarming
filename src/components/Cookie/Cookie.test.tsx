@@ -24,8 +24,25 @@ vi.mock("../../../convex/_generated/api", () => ({
 }));
 
 import { Cookie } from "./Cookie";
+import { usePendingOwnClicks } from "../../hooks/usePendingOwnClicks";
 
 type CookieProps = React.ComponentProps<typeof Cookie>;
+type HarnessProps = Omit<
+  CookieProps,
+  "pendingOwnClicks" | "pendingOwnClicksRef" | "onBumpPending"
+>;
+
+function CookieHarness(props: HarnessProps) {
+  const p = usePendingOwnClicks();
+  return (
+    <Cookie
+      {...props}
+      pendingOwnClicks={p.pending}
+      pendingOwnClicksRef={p.pendingRef}
+      onBumpPending={p.bump}
+    />
+  );
+}
 
 type RenderOpts = {
   count?: number | null;
@@ -33,7 +50,7 @@ type RenderOpts = {
   multipliers?: Partial<Record<string, number>>;
 };
 
-function buildProps(opts: RenderOpts): CookieProps {
+function buildProps(opts: RenderOpts): HarnessProps {
   const counter =
     opts.count === undefined
       ? undefined
@@ -57,10 +74,11 @@ function buildProps(opts: RenderOpts): CookieProps {
 
 function renderCookie(opts: RenderOpts) {
   const props = buildProps(opts);
-  const result = render(<Cookie {...props} />);
+  const result = render(<CookieHarness {...props} />);
   return {
     ...result,
-    reset: (next: RenderOpts) => result.rerender(<Cookie {...buildProps(next)} />),
+    reset: (next: RenderOpts) =>
+      result.rerender(<CookieHarness {...buildProps(next)} />),
   };
 }
 
