@@ -20,6 +20,9 @@ function AppInner() {
   const { code: serverCode, server } = useServer();
   const me = useQuery(api.players.me, { playerId, serverCode });
   const activeCount = useQuery(api.players.activeCount, { serverCode });
+  const counter = useQuery(api.counter.get, { serverCode, playerId });
+  const upgrades = useQuery(api.upgrades.list, { serverCode, playerId });
+  const multipliers = useQuery(api.perks.multipliers, { serverCode, playerId });
   const heartbeat = useMutation(api.players.heartbeat);
   const [expandedSide, setExpandedSide] = useState<SidePanel>("ranks");
   const [mobileOpen, setMobileOpen] = useState<SidePanel | null>(null);
@@ -43,7 +46,7 @@ function AppInner() {
         anyMobileOpen && "app--drawer-open",
       )}
     >
-      <FallingBananas />
+      <FallingBananas upgrades={upgrades} />
       <SettingsButton onClick={() => setSettingsOpen(true)} />
       {settingsOpen && (
         <ServerSettingsModal onClose={() => setSettingsOpen(false)} />
@@ -62,10 +65,15 @@ function AppInner() {
               🍌
             </p>
           </header>
-          <Cookie />
+          <Cookie
+            counter={counter}
+            upgrades={upgrades}
+            multipliers={multipliers}
+          />
         </div>
         <div className="contents md:flex md:min-h-0 md:flex-col md:justify-center md:gap-4">
           <Leaderboard
+            activeCount={activeCount}
             desktopExpanded={expandedSide === "ranks"}
             onDesktopToggle={() =>
               setExpandedSide((s) => (s === "shop" ? "ranks" : "shop"))
@@ -77,6 +85,9 @@ function AppInner() {
             }
           />
           <UpgradesPanel
+            counter={counter}
+            upgrades={upgrades}
+            multipliers={multipliers}
             desktopExpanded={expandedSide === "shop"}
             onDesktopToggle={() =>
               setExpandedSide((s) => (s === "shop" ? "ranks" : "shop"))

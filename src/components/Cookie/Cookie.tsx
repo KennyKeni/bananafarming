@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import {
   totalClickPower,
@@ -21,12 +21,15 @@ function randomRemoteColor(): string {
   return `hsl(${hue}, 85%, 68%)`;
 }
 
-export function Cookie() {
+type Props = {
+  counter: { count: number } | null | undefined;
+  upgrades: Record<string, { owned: number; cost: number }> | undefined;
+  multipliers: Record<PerkTarget, number> | undefined;
+};
+
+export function Cookie({ counter, upgrades, multipliers }: Props) {
   const playerId = usePlayerId();
   const { code: serverCode } = useServer();
-  const counter = useQuery(api.counter.get, { serverCode, playerId });
-  const upgrades = useQuery(api.upgrades.list, { serverCode, playerId });
-  const multipliers = useQuery(api.perks.multipliers, { serverCode, playerId });
   const increment = useMutation(api.counter.increment);
   const ensurePlayer = useMutation(api.players.ensure);
   const { popups, spawn } = useClickPopups();

@@ -12,7 +12,6 @@ vi.mock("../../../convex/_generated/api", () => ({
   api: {
     players: {
       topLeaderboard: "players.topLeaderboard",
-      activeCount: "players.activeCount",
     },
   },
 }));
@@ -23,11 +22,9 @@ type Row = { playerId: string; name: string; clickBananas: number; clickCount: n
 function setLeaderboard(
   top: Row[],
   you: { rank: number | null; name: string; clickBananas: number; clickCount: number } | null,
-  activeCount?: number,
 ) {
   mockUseQuery.mockImplementation((name) => {
     if (name === "players.topLeaderboard") return { top, you };
-    if (name === "players.activeCount") return activeCount ?? 0;
     return undefined;
   });
 }
@@ -139,25 +136,21 @@ describe("Leaderboard", () => {
   });
 
   test("renders online count inline with the title", () => {
-    setLeaderboard([], null, 3);
-    render(<Leaderboard />);
+    setLeaderboard([], null);
+    render(<Leaderboard activeCount={3} />);
     const title = screen.getByRole("heading", { name: /top bananas/i });
     expect(title.textContent).toMatch(/3\s*online/i);
   });
 
   test("online count shows zero cleanly", () => {
-    setLeaderboard([], null, 0);
-    render(<Leaderboard />);
+    setLeaderboard([], null);
+    render(<Leaderboard activeCount={0} />);
     const title = screen.getByRole("heading", { name: /top bananas/i });
     expect(title.textContent).toMatch(/0\s*online/i);
   });
 
-  test("online count is omitted while activeCount is loading", () => {
-    mockUseQuery.mockImplementation((name) => {
-      if (name === "players.topLeaderboard") return { top: [], you: null };
-      if (name === "players.activeCount") return undefined;
-      return undefined;
-    });
+  test("online count is omitted while activeCount is undefined", () => {
+    setLeaderboard([], null);
     render(<Leaderboard />);
     const title = screen.getByRole("heading", { name: /top bananas/i });
     expect(title.textContent ?? "").not.toMatch(/online/i);

@@ -13,6 +13,7 @@ const PANEL_BASE =
   "leaderboard-panel rounded-2xl border border-accent/25 bg-[rgba(42,26,12,0.92)] p-4 pb-5 text-left text-fg shadow-[0_12px_32px_rgba(0,0,0,0.4)]";
 
 type Props = {
+  activeCount?: number;
   desktopExpanded?: boolean;
   onDesktopToggle?: () => void;
   mobileOpen?: boolean;
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export function Leaderboard({
+  activeCount,
   desktopExpanded = true,
   onDesktopToggle,
   mobileOpen: mobileOpenProp,
@@ -33,7 +35,6 @@ export function Leaderboard({
     playerId,
     serverCode,
   });
-  const activeCount = useQuery(api.players.activeCount, { serverCode });
   const [internalOpen, setInternalOpen] = useState(false);
   const mobileOpen = mobileOpenProp ?? internalOpen;
   const toggleMobile = onMobileToggle ?? (() => setInternalOpen((v) => !v));

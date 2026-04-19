@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { SPECIALS, UPGRADES } from "../../../convex/upgrades/config";
-import { TARGETS } from "../../../convex/perks/config";
+import { TARGETS, type PerkTarget } from "../../../convex/perks/config";
 import { usePlayerId } from "../../hooks/usePlayerId";
 import { useServer } from "../../contexts/ServerContext";
 import { cn } from "../../lib/cn";
@@ -18,6 +18,9 @@ const PANEL_BASE =
   "upgrades-panel rounded-2xl border border-accent/25 bg-[rgba(42,26,12,0.92)] px-[0.85rem] pt-[0.85rem] pb-4 text-left text-fg shadow-[0_12px_32px_rgba(0,0,0,0.4)]";
 
 type Props = {
+  counter: { count: number } | null | undefined;
+  upgrades: Record<string, { owned: number; cost: number }> | undefined;
+  multipliers: Record<PerkTarget, number> | undefined;
   desktopExpanded?: boolean;
   onDesktopToggle?: () => void;
   mobileOpen?: boolean;
@@ -26,17 +29,17 @@ type Props = {
 };
 
 export function UpgradesPanel({
+  counter,
+  upgrades: list,
+  multipliers,
   desktopExpanded = true,
   onDesktopToggle,
   mobileOpen: mobileOpenProp,
   mobileAnyOpen,
   onMobileToggle,
-}: Props = {}) {
+}: Props) {
   const playerId = usePlayerId();
   const { code: serverCode } = useServer();
-  const counter = useQuery(api.counter.get, { serverCode, playerId });
-  const list = useQuery(api.upgrades.list, { serverCode, playerId });
-  const multipliers = useQuery(api.perks.multipliers, { serverCode, playerId });
   const lootboxInfo = useQuery(api.perks.lootboxCost, {});
   const buy = useMutation(api.upgrades.buy);
   const [internalOpen, setInternalOpen] = useState(false);

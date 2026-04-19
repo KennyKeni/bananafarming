@@ -1,16 +1,12 @@
-import { useQuery } from "convex/react";
-import { api } from "../../../convex/_generated/api";
 import { totalCps, type UpgradeKey } from "../../../convex/upgrades/config";
-import { usePlayerId } from "../../hooks/usePlayerId";
-import { useServer } from "../../contexts/ServerContext";
 import { Banana } from "./Banana";
 import { useBananaSpawner } from "./useBananaSpawner";
 
-export function FallingBananas() {
-  const playerId = usePlayerId();
-  const { code: serverCode } = useServer();
-  const upgrades = useQuery(api.upgrades.list, { serverCode, playerId });
+type Props = {
+  upgrades: Record<string, { owned: number }> | undefined;
+};
 
+export function FallingBananas({ upgrades }: Props) {
   const ownedByKey: Partial<Record<UpgradeKey, number>> = {};
   if (upgrades) {
     for (const [key, row] of Object.entries(upgrades) as [
