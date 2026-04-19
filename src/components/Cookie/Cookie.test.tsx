@@ -280,4 +280,34 @@ describe("Cookie", () => {
     reset({ count: 6, upgrades: {} });
     expect(screen.getAllByText("+1").length).toBe(1);
   });
+
+  test("displays optimistic count bump after click", async () => {
+    const user = userEvent.setup();
+    renderCookie({ count: 5, upgrades: {} });
+    expect(screen.getByTestId("count")).toHaveTextContent("5");
+    await user.click(screen.getByRole("button", { name: /banana/i }));
+    // clickPower = 1, so optimistic display should be 5 + 1 = 6
+    expect(screen.getByTestId("count")).toHaveTextContent("6");
+  });
+
+  test("optimistic count reconciles when server confirms the click", async () => {
+    const user = userEvent.setup();
+    const { reset } = renderCookie({ count: 5, upgrades: {} });
+    await user.click(screen.getByRole("button", { name: /banana/i }));
+    expect(screen.getByTestId("count")).toHaveTextContent("6");
+    // server catches up — display should stay at 6 (no double-bump)
+    reset({ count: 6, upgrades: {} });
+    expect(screen.getByTestId("count")).toHaveTextContent("6");
+  });
+
+  test("optimistic count stacks multi-click bumps with click upgrades", async () => {
+    const user = userEvent.setup();
+    renderCookie({ count: 10, upgrades: { click: 2 } });
+    // clickPower = 1 + 2 = 3
+    const btn = screen.getByRole("button", { name: /banana/i });
+    await user.click(btn);
+    await user.click(btn);
+    // 2 clicks × 3 = +6 optimistic
+    expect(screen.getByTestId("count")).toHaveTextContent("16");
+  });
 });

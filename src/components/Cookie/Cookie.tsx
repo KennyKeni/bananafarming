@@ -36,8 +36,9 @@ export function Cookie({ counter, upgrades, multipliers }: Props) {
   const [pulsing, setPulsing] = useState(false);
   const prevCountRef = useRef<number | null>(null);
   const pendingOwnClicksRef = useRef(0);
+  const [pendingOwnClicks, setPendingOwnClicks] = useState(0);
 
-  const count = counter?.count ?? 0;
+  const serverCount = counter?.count ?? 0;
   const ready = counter !== undefined;
 
   const ownedByKey: Partial<Record<UpgradeKey, number>> = {};
@@ -53,12 +54,20 @@ export function Cookie({ counter, upgrades, multipliers }: Props) {
   const cps = totalCps(ownedByKey, mulByTarget);
   const clickPower = totalClickPower(ownedByKey, mulByTarget);
 
+  const displayCount = serverCount + pendingOwnClicks * clickPower;
+
+  const bumpPending = (delta: 1 | -1) => {
+    const next = Math.max(0, pendingOwnClicksRef.current + delta);
+    pendingOwnClicksRef.current = next;
+    setPendingOwnClicks(next);
+  };
+
   useEffect(() => {
     if (!ready) return;
     const prev = prevCountRef.current;
-    prevCountRef.current = count;
+    prevCountRef.current = serverCount;
     if (prev === null) return;
-    const delta = count - prev;
+    const delta = serverCount - prev;
     if (delta <= 0) return;
     if (cps > 0 && delta === cps) {
       spawn(`+${formatNumber(cps)}`, 0, -40);
@@ -68,7 +77,7 @@ export function Cookie({ counter, upgrades, multipliers }: Props) {
     }
     if (clickPower > 0 && delta === clickPower) {
       if (pendingOwnClicksRef.current > 0) {
-        pendingOwnClicksRef.current -= 1;
+        bumpPending(-1);
         return;
       }
       const angle = Math.random() * Math.PI * 2;
@@ -80,14 +89,14 @@ export function Cookie({ counter, upgrades, multipliers }: Props) {
         randomRemoteColor(),
       );
     }
-  }, [count, cps, clickPower, ready, spawn]);
+  }, [serverCount, cps, clickPower, ready, spawn]);
 
   useEffect(() => {
     void ensurePlayer({ playerId, serverCode });
   }, [ensurePlayer, playerId, serverCode]);
 
   const handleClick = () => {
-    pendingOwnClicksRef.current += 1;
+    bumpPending(1);
     void increment({ playerId, serverCode });
     const angle = Math.random() * Math.PI * 2;
     const radius = 30 + Math.random() * 60;
@@ -115,7 +124,7 @@ export function Cookie({ counter, upgrades, multipliers }: Props) {
         style={{ textShadow: "0 4px 0 rgba(0, 0, 0, 0.35)" }}
         data-testid="count"
       >
-        {formatNumber(count)}
+        {formatNumber(displayCount)}
       </p>
       <p className="count-sub m-0 mt-1 text-[0.85rem] uppercase tracking-[0.04em] text-muted">
         grown by everyone
