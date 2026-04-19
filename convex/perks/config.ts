@@ -21,11 +21,9 @@ export const TARGET_EMOJIS: Record<PerkTarget, string> = {
   gstack: "🧠",
 };
 
-// Reciprocal-paired around 1.0: geometric mean = 1.
-// Rolling uniformly from this list gives neutral expected-log outcome.
-export const MULTIPLIERS: readonly number[] = [
-  0.1, 0.2, 0.25, 0.33, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 10.0,
-];
+// Reciprocal-paired around 1.0: geometric mean = 1, symmetric in log-space.
+// Clean decimal values only so the reel never shows ugly rounding like 0.33×.
+export const MULTIPLIERS: readonly number[] = [0.25, 0.5, 1, 2, 4];
 
 export type LootboxRoll = {
   target: PerkTarget;
@@ -50,6 +48,9 @@ export function pickLootboxRoll(
   };
 }
 
+export const EFFECTIVE_MIN = 0.1;
+export const EFFECTIVE_MAX = 10;
+
 export function effectiveMultipliers(
   rolls: ReadonlyArray<{ target: string; multiplier: number }>,
 ): Record<PerkTarget, number> {
@@ -59,6 +60,9 @@ export function effectiveMultipliers(
     if (r.target in result) {
       result[r.target as PerkTarget] *= r.multiplier;
     }
+  }
+  for (const t of TARGETS) {
+    result[t] = Math.min(EFFECTIVE_MAX, Math.max(EFFECTIVE_MIN, result[t]));
   }
   return result;
 }

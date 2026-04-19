@@ -21,7 +21,7 @@ vi.mock("convex/react", () => ({
   useMutation: (name: unknown) => mockUseMutation(name),
 }));
 
-vi.mock("../../convex/_generated/api", () => ({
+vi.mock("../../../convex/_generated/api", () => ({
   api: {
     counter: {
       get: "counter.get",
@@ -32,6 +32,9 @@ vi.mock("../../convex/_generated/api", () => ({
     },
     players: {
       ensure: "players.ensure",
+    },
+    perks: {
+      multipliers: "perks.multipliers",
     },
   },
 }));
@@ -51,6 +54,10 @@ function setUpgrades(owned: Partial<Record<string, number>>) {
     list[key] = { owned: count ?? 0, cost: 0 };
   }
   queryResults.set("upgrades.list", list);
+}
+
+function setMultipliers(multipliers: Partial<Record<string, number>>) {
+  queryResults.set("perks.multipliers", multipliers);
 }
 
 describe("Cookie", () => {
@@ -101,13 +108,19 @@ describe("Cookie", () => {
     const user = userEvent.setup();
     render(<Cookie />);
     await user.click(screen.getByRole("button", { name: /banana/i }));
-    expect(mockIncrement).toHaveBeenCalledWith({ playerId: "test-player" });
+    expect(mockIncrement).toHaveBeenCalledWith({
+      playerId: "test-player",
+      serverCode: "public",
+    });
   });
 
   test("ensures the player on mount with the stored playerId", () => {
     setCounter(5);
     render(<Cookie />);
-    expect(mockEnsurePlayer).toHaveBeenCalledWith({ playerId: "test-player" });
+    expect(mockEnsurePlayer).toHaveBeenCalledWith({
+      playerId: "test-player",
+      serverCode: "public",
+    });
   });
 
   test("does not show +1 popup on initial render", () => {
@@ -271,6 +284,29 @@ describe("Cookie", () => {
     rerender(<Cookie />);
     const popup = screen.getByText("+2");
     expect(popup.getAttribute("style") ?? "").not.toMatch(/(^|;)\s*color:/);
+  });
+
+  test("click popup reflects perk-multiplied click power", async () => {
+    setCounter(50);
+    setUpgrades({ click: 3 });
+    setMultipliers({ click: 0.25 });
+    const user = userEvent.setup();
+    render(<Cookie />);
+    await user.click(screen.getByRole("button", { name: /banana/i }));
+    // base click power = 1 + 3 = 4; with 0.25x multiplier → 1
+    expect(screen.getAllByText("+1").length).toBe(1);
+    expect(screen.queryByText("+4")).not.toBeInTheDocument();
+  });
+
+  test("cps popup reflects perk-multiplied generator output", () => {
+    setCounter(100);
+    setUpgrades({ cursor: 4 });
+    setMultipliers({ cursor: 0.5 });
+    const { rerender } = render(<Cookie />);
+    // base cps = 4; with 0.5x → 2
+    setCounter(102);
+    rerender(<Cookie />);
+    expect(screen.getByText("+2")).toBeInTheDocument();
   });
 
   test("own click does not double-pop when server confirms delta", async () => {

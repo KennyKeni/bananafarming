@@ -1,23 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { api } from "../../convex/_generated/api";
+import { api } from "../../../convex/_generated/api";
 import {
   totalClickPower,
   totalCps,
   type UpgradeKey,
-} from "../../convex/upgrades/config";
-import { usePlayerId } from "../hooks/usePlayerId";
-import farmImg from "../assets/banana-farm.webp";
+} from "../../../convex/upgrades/config";
+import type { PerkTarget } from "../../../convex/perks/config";
+import { usePlayerId } from "../../hooks/usePlayerId";
+import { useServer } from "../../contexts/ServerContext";
+import { formatNumber } from "../../format";
+import { CookieButton } from "./CookieButton";
+import { Popup } from "./Popup";
+import { useClickPopups } from "./useClickPopups";
 
-type Popup = {
-  id: number;
-  x: number;
-  y: number;
-  label: string;
-  color?: string;
-};
-
-const POPUP_LIFETIME_MS = 1000;
 const PULSE_DURATION_MS = 180;
 
 function randomRemoteColor(): string {
@@ -27,13 +23,14 @@ function randomRemoteColor(): string {
 
 export function Cookie() {
   const playerId = usePlayerId();
-  const counter = useQuery(api.counter.get);
-  const upgrades = useQuery(api.upgrades.list);
+  const { code: serverCode } = useServer();
+  const counter = useQuery(api.counter.get, { serverCode, playerId });
+  const upgrades = useQuery(api.upgrades.list, { serverCode, playerId });
+  const multipliers = useQuery(api.perks.multipliers, { serverCode, playerId });
   const increment = useMutation(api.counter.increment);
   const ensurePlayer = useMutation(api.players.ensure);
-  const [popups, setPopups] = useState<Popup[]>([]);
+  const { popups, spawn } = useClickPopups();
   const [pulsing, setPulsing] = useState(false);
-  const nextIdRef = useRef(0);
   const prevCountRef = useRef<number | null>(null);
   const pendingOwnClicksRef = useRef(0);
 
@@ -49,8 +46,9 @@ export function Cookie() {
       ownedByKey[key] = row.owned;
     }
   }
-  const cps = totalCps(ownedByKey);
-  const clickPower = totalClickPower(ownedByKey);
+  const mulByTarget = (multipliers ?? {}) as Partial<Record<PerkTarget, number>>;
+  const cps = totalCps(ownedByKey, mulByTarget);
+  const clickPower = totalClickPower(ownedByKey, mulByTarget);
 
   useEffect(() => {
     if (!ready) return;
@@ -60,7 +58,7 @@ export function Cookie() {
     const delta = count - prev;
     if (delta <= 0) return;
     if (cps > 0 && delta === cps) {
-      spawnPopup(`+${cps}`, 0, -40);
+      spawn(`+${formatNumber(cps)}`, 0, -40);
       setPulsing(true);
       const t = setTimeout(() => setPulsing(false), PULSE_DURATION_MS);
       return () => clearTimeout(t);
@@ -72,34 +70,26 @@ export function Cookie() {
       }
       const angle = Math.random() * Math.PI * 2;
       const radius = 30 + Math.random() * 60;
-      spawnPopup(
-        `+${clickPower}`,
+      spawn(
+        `+${formatNumber(clickPower)}`,
         Math.cos(angle) * radius,
         Math.sin(angle) * radius,
         randomRemoteColor(),
       );
     }
-  }, [count, cps, clickPower, ready]);
-
-  const spawnPopup = (label: string, x: number, y: number, color?: string) => {
-    const id = nextIdRef.current++;
-    setPopups((prev) => [...prev, { id, x, y, label, color }]);
-    setTimeout(() => {
-      setPopups((prev) => prev.filter((p) => p.id !== id));
-    }, POPUP_LIFETIME_MS);
-  };
+  }, [count, cps, clickPower, ready, spawn]);
 
   useEffect(() => {
-    void ensurePlayer({ playerId });
-  }, [ensurePlayer, playerId]);
+    void ensurePlayer({ playerId, serverCode });
+  }, [ensurePlayer, playerId, serverCode]);
 
   const handleClick = () => {
     pendingOwnClicksRef.current += 1;
-    void increment({ playerId });
+    void increment({ playerId, serverCode });
     const angle = Math.random() * Math.PI * 2;
     const radius = 30 + Math.random() * 60;
-    spawnPopup(
-      `+${clickPower}`,
+    spawn(
+      `+${formatNumber(clickPower)}`,
       Math.cos(angle) * radius,
       Math.sin(angle) * radius,
     );
@@ -112,40 +102,29 @@ export function Cookie() {
   };
 
   if (!ready) {
-    return <div className="cookie-app">Loading...</div>;
+    return <div className="cookie-app flex flex-col items-center gap-4">Loading...</div>;
   }
 
   return (
-    <div className="cookie-app">
-      <p className="count" data-testid="count">
-        {count}
+    <div className="cookie-app flex flex-col items-center gap-4">
+      <p
+        className="count m-0 max-w-full text-[clamp(2.5rem,8vw,4.5rem)] font-bold leading-none text-accent tabular-nums [overflow-wrap:anywhere]"
+        style={{ textShadow: "0 4px 0 rgba(0, 0, 0, 0.35)" }}
+        data-testid="count"
+      >
+        {formatNumber(count)}
       </p>
-      <p className="count-sub">grown by everyone</p>
-      <div className="cookie-stage">
-        <button
-          type="button"
-          className={`cookie${pulsing ? " cookie--pulse" : ""}`}
-          aria-label="banana farm"
+      <p className="count-sub m-0 mt-1 text-[0.85rem] uppercase tracking-[0.04em] text-muted">
+        grown by everyone
+      </p>
+      <div className="cookie-stage relative flex items-center justify-center">
+        <CookieButton
+          pulsing={pulsing}
           onClick={handleClick}
           onKeyDown={handleKeyDown}
-        >
-          <img src={farmImg} alt="" draggable={false} />
-        </button>
+        />
         {popups.map((p) => (
-          <span
-            key={p.id}
-            className="popup"
-            style={
-              {
-                "--popup-x": `${p.x}px`,
-                "--popup-y": `${p.y}px`,
-                ...(p.color ? { color: p.color } : {}),
-              } as React.CSSProperties
-            }
-            aria-hidden="true"
-          >
-            {p.label}
-          </span>
+          <Popup key={p.id} x={p.x} y={p.y} label={p.label} color={p.color} />
         ))}
       </div>
     </div>

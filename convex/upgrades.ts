@@ -1,11 +1,18 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { UPGRADES, costAt, getUpgrade } from "./upgrades/config";
+import { resolveServerScope } from "./servers/scope";
 
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    const rows = await ctx.db.query("upgrades").collect();
+  args: { serverCode: v.string(), playerId: v.string() },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const rows = await ctx.db
+      .query("upgrades")
+      .withIndex("by_server_scope_and_key", (q) =>
+        q.eq("serverId", scope.serverId).eq("scopePlayerId", scope.scopePlayerId),
+      )
+      .collect();
     const ownedByKey: Record<string, number> = {};
     for (const row of rows) {
       ownedByKey[row.key] = row.owned;
@@ -23,17 +30,29 @@ export const list = query({
 });
 
 export const buy = mutation({
-  args: { key: v.string() },
-  handler: async (ctx, { key }) => {
+  args: { serverCode: v.string(), playerId: v.string(), key: v.string() },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const { key } = args;
     const config = getUpgrade(key);
     if (!config) {
       throw new ConvexError({ code: "unknown_upgrade", key });
     }
-    const counter = await ctx.db.query("counter").first();
+    const counter = await ctx.db
+      .query("counter")
+      .withIndex("by_server_and_scope", (q) =>
+        q.eq("serverId", scope.serverId).eq("scopePlayerId", scope.scopePlayerId),
+      )
+      .first();
     const currentCount = counter?.count ?? 0;
     const row = await ctx.db
       .query("upgrades")
-      .withIndex("by_key", (q) => q.eq("key", key))
+      .withIndex("by_server_scope_and_key", (q) =>
+        q
+          .eq("serverId", scope.serverId)
+          .eq("scopePlayerId", scope.scopePlayerId)
+          .eq("key", key),
+      )
       .first();
     const owned = row?.owned ?? 0;
     const cost = costAt(config.baseCost, owned, config.costMultiplier);
@@ -45,11 +64,19 @@ export const buy = mutation({
         have: currentCount,
       });
     }
-    await ctx.db.patch(counter!._id, { count: currentCount - cost });
+    if (!counter) {
+      throw new ConvexError({ code: "no_counter" });
+    }
+    await ctx.db.patch(counter._id, { count: currentCount - cost });
     if (row) {
       await ctx.db.patch(row._id, { owned: owned + 1 });
     } else {
-      await ctx.db.insert("upgrades", { key, owned: 1 });
+      await ctx.db.insert("upgrades", {
+        key,
+        owned: 1,
+        serverId: scope.serverId,
+        scopePlayerId: scope.scopePlayerId,
+      });
     }
   },
 });

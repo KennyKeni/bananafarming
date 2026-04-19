@@ -36,6 +36,14 @@ vi.mock("../convex/_generated/api", () => ({
       lootboxCost: "perks.lootboxCost",
       openLootbox: "perks.openLootbox",
     },
+    servers: {
+      getByCode: "servers.getByCode",
+      create: "servers.create",
+      join: "servers.join",
+      listPublic: "servers.listPublic",
+      myMemberships: "servers.myMemberships",
+      leave: "servers.leave",
+    },
   },
 }));
 
@@ -61,6 +69,14 @@ beforeEach(() => {
     click: 1,
   });
   queryResults.set("perks.lootboxCost", { cost: 500 });
+  queryResults.set("servers.getByCode", {
+    code: "public",
+    name: "Public Farm",
+    mode: "communal",
+    isPublic: true,
+    hasPassword: false,
+    memberCount: 1,
+  });
   // Claimed player — slot machine hidden
   queryResults.set("players.me", {
     _id: "p1",
@@ -84,7 +100,7 @@ test("App subtitle advertises the shared farm and active player count", () => {
   queryResults.set("players.activeCount", 4);
   render(<App />);
   const subtitle = document.querySelector(".subtitle");
-  expect(subtitle?.textContent).toMatch(/shared/i);
+  expect(subtitle?.textContent).toMatch(/Public Farm/);
   expect(subtitle?.textContent).toMatch(/4/);
 });
 
@@ -92,7 +108,7 @@ test("App subtitle omits the count while activeCount is loading", () => {
   queryResults.set("players.activeCount", undefined);
   render(<App />);
   const subtitle = document.querySelector(".subtitle");
-  expect(subtitle?.textContent).toMatch(/shared/i);
+  expect(subtitle?.textContent).toMatch(/Public Farm/);
   expect(subtitle?.textContent ?? "").not.toMatch(/\bNaN\b|undefined/i);
 });
 

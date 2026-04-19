@@ -26,21 +26,35 @@ test("every target has an emoji", () => {
   }
 });
 
-test("MULTIPLIERS geometric mean is approximately 1", () => {
+test("MULTIPLIERS geometric mean is approximately 1 (unbiased)", () => {
   const logSum = MULTIPLIERS.reduce((s, m) => s + Math.log(m), 0);
   const gm = Math.exp(logSum / MULTIPLIERS.length);
   expect(gm).toBeGreaterThan(0.95);
   expect(gm).toBeLessThan(1.05);
 });
 
-test("MULTIPLIERS span at least one decade in each direction", () => {
-  expect(Math.min(...MULTIPLIERS)).toBeLessThanOrEqual(0.1);
-  expect(Math.max(...MULTIPLIERS)).toBeGreaterThanOrEqual(10);
+test("MULTIPLIERS is reciprocal-symmetric around 1", () => {
+  for (const m of MULTIPLIERS) {
+    const reciprocal = 1 / m;
+    const hasPair = MULTIPLIERS.some((x) => Math.abs(x - reciprocal) < 1e-9);
+    expect(hasPair).toBe(true);
+  }
 });
 
-test("MULTIPLIERS does not include the no-op 1.0 alone without a pair", () => {
-  // Neutral 1.0 is fine to include, but the list should have high-variance values
-  expect(MULTIPLIERS.length).toBeGreaterThan(5);
+test("MULTIPLIERS contains the neutral 1.0", () => {
+  expect(MULTIPLIERS).toContain(1);
+});
+
+test("MULTIPLIERS are all clean decimals (no 0.33-style rounding)", () => {
+  for (const m of MULTIPLIERS) {
+    const rounded = Math.round(m * 100) / 100;
+    expect(rounded).toBe(m);
+  }
+});
+
+test("MULTIPLIERS covers both sides of 1", () => {
+  expect(MULTIPLIERS.some((m) => m < 1)).toBe(true);
+  expect(MULTIPLIERS.some((m) => m > 1)).toBe(true);
 });
 
 test("pickLootboxRoll returns a known target and multiplier", () => {
@@ -104,4 +118,29 @@ test("effectiveMultipliers combines rolls across targets independently", () => {
   expect(em.cursor).toBe(3);
   expect(em.click).toBe(0.5);
   expect(em.grandma).toBe(1);
+});
+
+test("effectiveMultipliers clamps compounded value at 0.1x minimum", () => {
+  const em = effectiveMultipliers([
+    { target: "cursor", multiplier: 0.25 },
+    { target: "cursor", multiplier: 0.25 },
+    { target: "cursor", multiplier: 0.25 },
+  ]);
+  expect(em.cursor).toBe(0.1);
+});
+
+test("effectiveMultipliers clamps compounded value at 10x maximum", () => {
+  const em = effectiveMultipliers([
+    { target: "farm", multiplier: 4 },
+    { target: "farm", multiplier: 4 },
+  ]);
+  expect(em.farm).toBe(10);
+});
+
+test("effectiveMultipliers leaves in-range compounded values unclamped", () => {
+  const em = effectiveMultipliers([
+    { target: "mine", multiplier: 2 },
+    { target: "mine", multiplier: 2 },
+  ]);
+  expect(em.mine).toBe(4);
 });

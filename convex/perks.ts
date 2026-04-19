@@ -7,25 +7,43 @@ import {
   pickLootboxRoll,
   type PerkTarget,
 } from "./perks/config";
+import { resolveServerScope } from "./servers/scope";
 
 export const multipliers = query({
-  args: {},
-  handler: async (ctx) => {
-    const rows = await ctx.db.query("perkRolls").collect();
+  args: { serverCode: v.string(), playerId: v.string() },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const rows = await ctx.db
+      .query("perkRolls")
+      .withIndex("by_server_and_scope", (q) =>
+        q
+          .eq("serverId", scope.serverId)
+          .eq("scopePlayerId", scope.scopePlayerId),
+      )
+      .collect();
     return effectiveMultipliers(rows);
   },
 });
 
 export const recentRolls = query({
-  args: { limit: v.optional(v.number()) },
-  handler: async (ctx, { limit }) => {
-    const cap = limit ?? 20;
+  args: {
+    serverCode: v.string(),
+    playerId: v.string(),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const cap = args.limit ?? 20;
     const rows = await ctx.db
       .query("perkRolls")
-      .withIndex("by_rolledAt")
-      .order("desc")
-      .take(cap);
-    return rows.map((r) => ({
+      .withIndex("by_server_and_scope", (q) =>
+        q
+          .eq("serverId", scope.serverId)
+          .eq("scopePlayerId", scope.scopePlayerId),
+      )
+      .collect();
+    rows.sort((a, b) => b.rolledAt - a.rolledAt);
+    return rows.slice(0, cap).map((r) => ({
       target: r.target,
       multiplier: r.multiplier,
       rolledAt: r.rolledAt,
@@ -42,9 +60,17 @@ export const lootboxCost = query({
 });
 
 export const openLootbox = mutation({
-  args: { playerId: v.string() },
-  handler: async (ctx, { playerId }) => {
-    const counter = await ctx.db.query("counter").first();
+  args: { serverCode: v.string(), playerId: v.string() },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const counter = await ctx.db
+      .query("counter")
+      .withIndex("by_server_and_scope", (q) =>
+        q
+          .eq("serverId", scope.serverId)
+          .eq("scopePlayerId", scope.scopePlayerId),
+      )
+      .first();
     if (!counter) {
       throw new ConvexError({
         code: "insufficient_funds",
@@ -67,12 +93,24 @@ export const openLootbox = mutation({
       target: rolled.target,
       multiplier: rolled.multiplier,
       rolledAt: Date.now(),
-      playerId,
+      playerId: args.playerId,
+      serverId: scope.serverId,
+      scopePlayerId: scope.scopePlayerId,
     });
 
     return rolled;
   },
 });
 
-// Compile-time reference so TARGETS stays tree-shakeable but typed.
+export const resetRolls = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("perkRolls").collect();
+    for (const r of rows) {
+      await ctx.db.delete(r._id);
+    }
+    return { cleared: rows.length };
+  },
+});
+
 export const _targets: readonly PerkTarget[] = TARGETS;

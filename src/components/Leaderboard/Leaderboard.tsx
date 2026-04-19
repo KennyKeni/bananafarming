@@ -1,9 +1,16 @@
 import { useState } from "react";
 import { useQuery } from "convex/react";
-import { api } from "../../convex/_generated/api";
-import { usePlayerId } from "../hooks/usePlayerId";
+import { api } from "../../../convex/_generated/api";
+import { usePlayerId } from "../../hooks/usePlayerId";
+import { useServer } from "../../contexts/ServerContext";
+import { cn } from "../../lib/cn";
+import { LeaderboardRow } from "./LeaderboardRow";
+import { YouRow } from "./YouRow";
 
 const PANEL_ID = "leaderboard-panel";
+
+const PANEL_BASE =
+  "leaderboard-panel rounded-2xl border border-accent/25 bg-[rgba(42,26,12,0.92)] p-4 pb-5 text-left text-fg shadow-[0_12px_32px_rgba(0,0,0,0.4)]";
 
 type Props = {
   desktopExpanded?: boolean;
@@ -21,8 +28,12 @@ export function Leaderboard({
   onMobileToggle,
 }: Props = {}) {
   const playerId = usePlayerId();
-  const data = useQuery(api.players.topLeaderboard, { playerId });
-  const activeCount = useQuery(api.players.activeCount);
+  const { code: serverCode } = useServer();
+  const data = useQuery(api.players.topLeaderboard, {
+    playerId,
+    serverCode,
+  });
+  const activeCount = useQuery(api.players.activeCount, { serverCode });
   const [internalOpen, setInternalOpen] = useState(false);
   const mobileOpen = mobileOpenProp ?? internalOpen;
   const toggleMobile = onMobileToggle ?? (() => setInternalOpen((v) => !v));
@@ -31,7 +42,7 @@ export function Leaderboard({
   if (data === undefined) {
     return (
       <div
-        className="leaderboard-panel"
+        className={PANEL_BASE}
         id={PANEL_ID}
         role="region"
         aria-label="Leaderboard"
@@ -49,7 +60,7 @@ export function Leaderboard({
       {!pillHidden && (
         <button
           type="button"
-          className="leaderboard-toggle"
+          className="leaderboard-toggle fixed bottom-4 left-4 z-10 cursor-pointer rounded-full border-none bg-accent px-5 py-3 text-base font-bold tracking-wide text-[#2a1a0c] shadow-[0_6px_16px_rgba(0,0,0,0.45)] md:hidden focus-visible:outline-3 focus-visible:outline-fg focus-visible:outline-offset-[3px]"
           aria-expanded={mobileOpen}
           aria-controls={PANEL_ID}
           onClick={toggleMobile}
@@ -61,13 +72,17 @@ export function Leaderboard({
         id={PANEL_ID}
         role="region"
         aria-label="Leaderboard"
-        className={`leaderboard-panel ${mobileOpen ? "open" : ""} ${desktopExpanded ? "" : "panel--collapsed"}`}
+        className={cn(
+          PANEL_BASE,
+          mobileOpen && "open",
+          !desktopExpanded && "panel--collapsed",
+        )}
       >
-        <div className="panel-header">
-          <h2 className="leaderboard-title">
+        <div className="panel-header relative">
+          <h2 className="m-0 mb-3 text-[1.2rem] uppercase tracking-[0.05em] text-accent md:m-0">
             Top Bananas
             {activeCount !== undefined && (
-              <span className="leaderboard-online">
+              <span className="text-[0.8rem] font-medium tracking-[0.02em] normal-case text-muted">
                 {" "}· {activeCount} online
               </span>
             )}
@@ -95,38 +110,34 @@ export function Leaderboard({
         <div className="panel-body-wrap">
           <div className="panel-body">
             {you && (
-              <p className="leaderboard-you-header">
-                You are <strong>{you.name}</strong>
+              <p className="m-0 mb-3 text-[0.95rem] text-muted">
+                You are{" "}
+                <strong className="text-accent">
+                  {you.name ?? "unnamed"}
+                </strong>
                 {you.rank === null && (
-                  <span className="leaderboard-unranked"> — not ranked</span>
+                  <span className="italic text-muted"> — not ranked</span>
                 )}
               </p>
             )}
-            <ol className="leaderboard-list">
-              {top.map((row, i) => {
-                const isYou = row.playerId === playerId;
-                return (
-                  <li
-                    key={row.playerId}
-                    data-testid={`leaderboard-row-${row.playerId}`}
-                    className={`leaderboard-row${isYou ? " leaderboard-row--you" : ""}`}
-                  >
-                    <span className="leaderboard-rank">#{i + 1}</span>
-                    <span className="leaderboard-name">{row.name}</span>
-                    <span className="leaderboard-score">{row.clickBananas}</span>
-                  </li>
-                );
-              })}
+            <ol className="m-0 flex list-none flex-col gap-[0.45rem] p-0">
+              {top.map((row, i) => (
+                <LeaderboardRow
+                  key={row.playerId}
+                  playerId={row.playerId}
+                  name={row.name}
+                  clickBananas={row.clickBananas}
+                  rank={i + 1}
+                  isYou={row.playerId === playerId}
+                />
+              ))}
             </ol>
             {you && !youInTop && top.length > 0 && (
-              <div className="leaderboard-you-row" data-testid="leaderboard-you">
-                <span className="leaderboard-separator">…</span>
-                <span className="leaderboard-rank">
-                  {you.rank === null ? "—" : `#${you.rank}`}
-                </span>
-                <span className="leaderboard-name">{you.name}</span>
-                <span className="leaderboard-score">{you.clickBananas}</span>
-              </div>
+              <YouRow
+                rank={you.rank}
+                name={you.name}
+                clickBananas={you.clickBananas}
+              />
             )}
           </div>
         </div>

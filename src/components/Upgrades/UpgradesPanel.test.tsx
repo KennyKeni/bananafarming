@@ -15,7 +15,7 @@ vi.mock("convex/react", () => ({
   useMutation: (name: unknown) => mockUseMutation(name),
 }));
 
-vi.mock("../../convex/_generated/api", () => ({
+vi.mock("../../../convex/_generated/api", () => ({
   api: {
     counter: { get: "counter.get", increment: "counter.increment" },
     upgrades: { list: "upgrades.list", buy: "upgrades.buy" },
@@ -127,7 +127,11 @@ describe("UpgradesPanel", () => {
     render(<UpgradesPanel />);
     await user.click(screen.getByTestId("upgrade-row-cursor"));
     expect(mockBuy).toHaveBeenCalledTimes(1);
-    expect(mockBuy).toHaveBeenCalledWith({ key: "cursor" });
+    expect(mockBuy).toHaveBeenCalledWith({
+      key: "cursor",
+      playerId: "test-player",
+      serverCode: "public",
+    });
   });
 
   test("rows whose cost exceeds current count are disabled", () => {
@@ -258,7 +262,10 @@ describe("UpgradesPanel", () => {
     render(<UpgradesPanel />);
     await user.click(screen.getByTestId("special-row-lootbox"));
     expect(mockOpenLootbox).toHaveBeenCalledTimes(1);
-    expect(mockOpenLootbox).toHaveBeenCalledWith({ playerId: "test-player" });
+    expect(mockOpenLootbox).toHaveBeenCalledWith({
+      playerId: "test-player",
+      serverCode: "public",
+    });
   });
 
   test("perks section is hidden when all multipliers are 1", () => {

@@ -34,5 +34,6 @@ export function usePlayerId(): string {
     return fresh;
   });
   const ref = useRef(id);
+  // eslint-disable-next-line react-hooks/refs
   return ref.current;
 }

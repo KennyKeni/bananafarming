@@ -2,45 +2,60 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Cookie } from "./components/Cookie";
-import { UpgradesPanel } from "./components/UpgradesPanel";
+import { UpgradesPanel } from "./components/Upgrades";
 import { Leaderboard } from "./components/Leaderboard";
 import { FallingBananas } from "./components/FallingBananas";
-import { SlotMachine } from "./components/SlotMachine";
+import { SlotMachine } from "./components/Slot";
+import { SettingsButton, ServerSettingsModal } from "./components/ServerSettings";
 import { usePlayerId } from "./hooks/usePlayerId";
-import "./App.css";
+import { ServerProvider, useServer } from "./contexts/ServerContext";
+import { cn } from "./lib/cn";
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
 
 type SidePanel = "ranks" | "shop";
 
-function App() {
+function AppInner() {
   const playerId = usePlayerId();
-  const me = useQuery(api.players.me, { playerId });
-  const activeCount = useQuery(api.players.activeCount);
+  const { code: serverCode, server } = useServer();
+  const me = useQuery(api.players.me, { playerId, serverCode });
+  const activeCount = useQuery(api.players.activeCount, { serverCode });
   const heartbeat = useMutation(api.players.heartbeat);
   const [expandedSide, setExpandedSide] = useState<SidePanel>("ranks");
   const [mobileOpen, setMobileOpen] = useState<SidePanel | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const needsName = me === null || (me && me.nameClaimedAt == null);
   const anyMobileOpen = mobileOpen !== null;
 
   useEffect(() => {
-    void heartbeat({ playerId });
+    void heartbeat({ playerId, serverCode });
     const id = setInterval(() => {
-      void heartbeat({ playerId });
+      void heartbeat({ playerId, serverCode });
     }, HEARTBEAT_INTERVAL_MS);
     return () => clearInterval(id);
-  }, [heartbeat, playerId]);
+  }, [heartbeat, playerId, serverCode]);
 
   return (
-    <main className={`app${anyMobileOpen ? " app--drawer-open" : ""}`}>
+    <main
+      className={cn(
+        "app relative z-10 flex flex-1 flex-col items-center gap-5 px-4 pt-4 pb-[5.5rem] text-center md:pb-8",
+        anyMobileOpen && "app--drawer-open",
+      )}
+    >
       <FallingBananas />
-      <div className="game-layout">
-        <div className="main-column">
-          <header className="app-header">
-            <h1>Banana Farm</h1>
-            <p className="subtitle">
-              🍌 Shared farm
+      <SettingsButton onClick={() => setSettingsOpen(true)} />
+      {settingsOpen && (
+        <ServerSettingsModal onClose={() => setSettingsOpen(false)} />
+      )}
+      <div className="game-layout flex w-full max-w-[1100px] flex-col items-center gap-6 max-md:flex-1 max-md:justify-center md:flex-1 md:grid md:grid-cols-[1fr_minmax(280px,340px)] md:items-stretch md:gap-8 md:px-4">
+        <div className="contents md:flex md:flex-col md:items-center md:justify-center md:gap-4">
+          <header>
+            <h1 className="m-0 text-[clamp(1.75rem,4.5vw,2.75rem)] font-bold leading-[1.1] -tracking-[0.02em] text-accent [text-shadow:0_2px_0_rgba(0,0,0,0.4)]">
+              Banana Farm
+            </h1>
+            <p className="subtitle m-0 mt-1 text-base text-muted">
+              🍌 {server?.name ?? "Loading..."}
               {activeCount !== undefined && (
                 <> · {activeCount} clicking now</>
               )}{" "}
@@ -49,7 +64,7 @@ function App() {
           </header>
           <Cookie />
         </div>
-        <div className="side-panels">
+        <div className="contents md:flex md:min-h-0 md:flex-col md:justify-center md:gap-4">
           <Leaderboard
             desktopExpanded={expandedSide === "ranks"}
             onDesktopToggle={() =>
@@ -74,8 +89,22 @@ function App() {
           />
         </div>
       </div>
-      {needsName && <SlotMachine playerId={playerId} onDone={() => {}} />}
+      {needsName && (
+        <SlotMachine
+          playerId={playerId}
+          serverCode={serverCode}
+          onDone={() => {}}
+        />
+      )}
     </main>
+  );
+}
+
+function App() {
+  return (
+    <ServerProvider>
+      <AppInner />
+    </ServerProvider>
   );
 }
 
