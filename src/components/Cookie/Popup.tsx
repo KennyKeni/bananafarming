@@ -13,7 +13,7 @@ export function Popup({ x, y, label, color, variant }: Props) {
   const base =
     "popup pointer-events-none absolute left-1/2 top-1/2 z-[2] font-bold will-change-[transform,opacity] animate-popup-float";
   const sizeColor = isCrit
-    ? "popup--crit text-[clamp(2.2rem,5vw,3.6rem)]"
+    ? "popup--crit text-[clamp(1.9rem,4vw,2.9rem)]"
     : "text-[clamp(1.6rem,3.2vw,2.4rem)] text-accent";
   return (
     <span
