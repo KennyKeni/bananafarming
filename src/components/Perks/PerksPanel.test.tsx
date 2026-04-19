@@ -281,8 +281,10 @@ describe("PerksPanel", () => {
     expect(readout).toHaveTextContent(/3/);
   });
 
-  test("crit stat readout is hidden when chance and multiplier are both 0", () => {
+  test("crit stat readout is always visible, even at 0% × 0", () => {
     renderPanel({ count: 0, critChance: 0, critMultiplier: 0 });
-    expect(screen.queryByTestId("crit-stat")).not.toBeInTheDocument();
+    const readout = screen.getByTestId("crit-stat");
+    expect(readout).toHaveTextContent(/0%/);
+    expect(readout).toHaveTextContent(/0/);
   });
 });

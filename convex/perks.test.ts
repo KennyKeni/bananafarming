@@ -466,7 +466,7 @@ test("critboxCost starts at CRITBOX_COST and scales 1.1x per open", async () => 
     vi.restoreAllMocks();
   }
   const b = await t.query(api.perks.critboxCost, SC);
-  expect(b.cost).toBeCloseTo(CRITBOX_COST * 1.1, 6);
+  expect(b.cost).toBe(Math.round(CRITBOX_COST * 1.1));
 });
 
 test("critChance and critMultiplier queries return 0 with no rolls", async () => {

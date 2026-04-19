@@ -77,7 +77,6 @@ export function PerksPanel({
   const critboxDisabled = count < critboxCost || critbox.opening;
   const critChanceValue = critChance ?? 0;
   const critMultValue = critMultiplier ?? 0;
-  const showCritStat = critChanceValue > 0 || critMultValue > 0;
   const interestingTargets = multipliers
     ? TARGETS.filter((t) => (multipliers[t] ?? 1) !== 1)
     : [];
@@ -175,21 +174,17 @@ export function PerksPanel({
                 }
               />
             </ul>
-            {showCritStat && (
-              <p
-                className="mt-3 text-[0.9rem] text-muted"
-                data-testid="crit-stat"
-              >
-                Crit:{" "}
-                <span className="font-bold text-accent">
-                  {Math.round(critChanceValue * 100)}%
-                </span>
-                {" × "}
-                <span className="font-bold text-accent">
-                  {critMultValue}
-                </span>
-              </p>
-            )}
+            <p
+              className="mt-3 text-[0.9rem] text-muted"
+              data-testid="crit-stat"
+            >
+              Crit:{" "}
+              <span className="font-bold text-accent">
+                {Math.round(critChanceValue * 100)}%
+              </span>
+              {" × "}
+              <span className="font-bold text-accent">{critMultValue}</span>
+            </p>
             {multipliers && (
               <PerksCollected
                 targets={interestingTargets}

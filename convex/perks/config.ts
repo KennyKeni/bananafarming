@@ -83,7 +83,7 @@ export const CRIT_TARGET = "crit";
 export const CRITMULT_TARGET = "critmult";
 
 export function critboxCostAt(openedCount: number): number {
-  return CRITBOX_COST * CRITBOX_COST_MULTIPLIER ** openedCount;
+  return Math.round(CRITBOX_COST * CRITBOX_COST_MULTIPLIER ** openedCount);
 }
 
 export type CritboxRoll = {

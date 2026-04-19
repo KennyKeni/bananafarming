@@ -187,10 +187,12 @@ test("CRIT_CHANCE_DELTA is 0.01 and CRIT_MULT_DELTA is 1", () => {
   expect(CRIT_MULT_DELTA).toBe(1);
 });
 
-test("critboxCostAt scales by 1.1^n from base", () => {
+test("critboxCostAt scales by 1.1^n from base and rounds to integer", () => {
   expect(critboxCostAt(0)).toBe(CRITBOX_COST);
-  expect(critboxCostAt(1)).toBeCloseTo(CRITBOX_COST * 1.1, 6);
-  expect(critboxCostAt(3)).toBeCloseTo(CRITBOX_COST * 1.1 ** 3, 6);
+  expect(critboxCostAt(1)).toBe(Math.round(CRITBOX_COST * 1.1));
+  expect(critboxCostAt(3)).toBe(Math.round(CRITBOX_COST * 1.1 ** 3));
+  expect(Number.isInteger(critboxCostAt(5))).toBe(true);
+  expect(Number.isInteger(critboxCostAt(10))).toBe(true);
 });
 
 test("pickCritboxRoll returns ±CRIT_CHANCE_DELTA chance and ±CRIT_MULT_DELTA mult", () => {
