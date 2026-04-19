@@ -4,7 +4,9 @@ import schema from "./schema";
 import { api } from "./_generated/api";
 import {
   CRITBOX_COST,
+  CRIT_CHANCE_BASE,
   CRIT_CHANCE_DELTA,
+  CRIT_MULT_BASE,
   CRIT_MULT_DELTA,
   LOOTBOX_COST,
   TARGETS,
@@ -469,13 +471,13 @@ test("critboxCost starts at CRITBOX_COST and scales 1.1x per open", async () => 
   expect(b.cost).toBe(Math.round(CRITBOX_COST * 1.1));
 });
 
-test("critChance and critMultiplier queries return 0 with no rolls", async () => {
+test("critChance and critMultiplier queries return base values with no rolls", async () => {
   const t = convexTest(schema);
   await seedServer(t);
   const chance = await t.query(api.perks.critChance, SC);
   const mult = await t.query(api.perks.critMultiplier, SC);
-  expect(chance).toBe(0);
-  expect(mult).toBe(0);
+  expect(chance).toBe(CRIT_CHANCE_BASE);
+  expect(mult).toBe(CRIT_MULT_BASE);
 });
 
 test("openCritbox inserts two perkRolls (crit + critmult), deducts cost, returns the roll", async () => {
@@ -530,8 +532,11 @@ test("openCritbox recomputes cachedCritChance and cachedCritMultiplier", async (
   const counter = await t.run(async (ctx) =>
     ctx.db.query("counter").first(),
   );
-  expect(counter?.cachedCritChance).toBeCloseTo(CRIT_CHANCE_DELTA, 10);
-  expect(counter?.cachedCritMultiplier).toBe(CRIT_MULT_DELTA);
+  expect(counter?.cachedCritChance).toBeCloseTo(
+    CRIT_CHANCE_BASE + CRIT_CHANCE_DELTA,
+    10,
+  );
+  expect(counter?.cachedCritMultiplier).toBe(CRIT_MULT_BASE + CRIT_MULT_DELTA);
 });
 
 test("openCritbox rejects insufficient_funds without mutating state", async () => {
@@ -595,8 +600,8 @@ test("resetCrits clears crit + critmult rows and recomputes cache", async () => 
   const counter = await t.run(async (ctx) =>
     ctx.db.query("counter").first(),
   );
-  expect(counter?.cachedCritChance).toBe(0);
-  expect(counter?.cachedCritMultiplier).toBe(0);
+  expect(counter?.cachedCritChance).toBe(CRIT_CHANCE_BASE);
+  expect(counter?.cachedCritMultiplier).toBe(CRIT_MULT_BASE);
 });
 
 test("resetCrits on communal wipes every player's crit rolls", async () => {

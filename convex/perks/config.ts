@@ -78,6 +78,8 @@ export const CRITBOX_COST = 200;
 export const CRITBOX_COST_MULTIPLIER = 1.1;
 export const CRIT_CHANCE_DELTA = 0.01;
 export const CRIT_MULT_DELTA = 1;
+export const CRIT_CHANCE_BASE = 0.1;
+export const CRIT_MULT_BASE = 10;
 
 export const CRIT_TARGET = "crit";
 export const CRITMULT_TARGET = "critmult";
@@ -104,7 +106,7 @@ export function pickCritboxRoll(
 export function effectiveCritChance(
   rolls: ReadonlyArray<{ target: string; multiplier: number }>,
 ): number {
-  let sum = 0;
+  let sum = CRIT_CHANCE_BASE;
   for (const r of rolls) {
     if (r.target === CRIT_TARGET) sum += r.multiplier;
   }
@@ -114,7 +116,7 @@ export function effectiveCritChance(
 export function effectiveCritMultiplier(
   rolls: ReadonlyArray<{ target: string; multiplier: number }>,
 ): number {
-  let sum = 0;
+  let sum = CRIT_MULT_BASE;
   for (const r of rolls) {
     if (r.target === CRITMULT_TARGET) sum += r.multiplier;
   }

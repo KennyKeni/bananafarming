@@ -5,6 +5,7 @@ import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { attributeClick } from "./players";
 import { resolveServerScope } from "./servers/scope";
 import { computeCounterCache, ensureCounterCache } from "./counterCache";
+import { CRIT_CHANCE_BASE, CRIT_MULT_BASE } from "./perks/config";
 
 const MAX_BATCH_CLICKS = 50;
 
@@ -128,8 +129,8 @@ export const reset = mutation({
         count: 0,
         cachedClickPower: 1,
         cachedCps: 0,
-        cachedCritChance: 0,
-        cachedCritMultiplier: 0,
+        cachedCritChance: CRIT_CHANCE_BASE,
+        cachedCritMultiplier: CRIT_MULT_BASE,
       });
     }
     const upgrades = await ctx.db

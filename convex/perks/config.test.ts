@@ -2,7 +2,9 @@ import { expect, test } from "vitest";
 import {
   CRITBOX_COST,
   CRITBOX_COST_MULTIPLIER,
+  CRIT_CHANCE_BASE,
   CRIT_CHANCE_DELTA,
+  CRIT_MULT_BASE,
   CRIT_MULT_DELTA,
   LOOTBOX_COST,
   MULTIPLIERS,
@@ -213,26 +215,31 @@ test("pickCritboxRoll splits chance at 0.5 boundary", () => {
   expect(pickCritboxRoll(0.5, 0).chance).toBe(CRIT_CHANCE_DELTA);
 });
 
-test("effectiveCritChance returns 0 when no rolls", () => {
-  expect(effectiveCritChance([])).toBe(0);
+test("CRIT_CHANCE_BASE is 0.10 (10%) and CRIT_MULT_BASE is 10", () => {
+  expect(CRIT_CHANCE_BASE).toBe(0.1);
+  expect(CRIT_MULT_BASE).toBe(10);
 });
 
-test("effectiveCritChance sums only target='crit' rolls", () => {
+test("effectiveCritChance returns the base chance when no rolls", () => {
+  expect(effectiveCritChance([])).toBe(CRIT_CHANCE_BASE);
+});
+
+test("effectiveCritChance sums rolls onto the base, ignoring non-crit targets", () => {
   const v = effectiveCritChance([
     { target: "crit", multiplier: 0.01 },
     { target: "crit", multiplier: 0.01 },
     { target: "critmult", multiplier: 5 },
     { target: "cursor", multiplier: 10 },
   ]);
-  expect(v).toBeCloseTo(0.02, 10);
+  expect(v).toBeCloseTo(CRIT_CHANCE_BASE + 0.02, 10);
 });
 
-test("effectiveCritChance clamps at 0 (no negative chance)", () => {
-  const v = effectiveCritChance([
-    { target: "crit", multiplier: -0.01 },
-    { target: "crit", multiplier: -0.01 },
-  ]);
-  expect(v).toBe(0);
+test("effectiveCritChance clamps at 0 when negative rolls drop below base", () => {
+  const rolls = Array.from({ length: 20 }, () => ({
+    target: "crit",
+    multiplier: -0.01,
+  }));
+  expect(effectiveCritChance(rolls)).toBe(0);
 });
 
 test("effectiveCritChance clamps at 1 (no over 100%)", () => {
@@ -243,11 +250,11 @@ test("effectiveCritChance clamps at 1 (no over 100%)", () => {
   expect(effectiveCritChance(rolls)).toBe(1);
 });
 
-test("effectiveCritMultiplier returns 0 when no rolls", () => {
-  expect(effectiveCritMultiplier([])).toBe(0);
+test("effectiveCritMultiplier returns the base when no rolls", () => {
+  expect(effectiveCritMultiplier([])).toBe(CRIT_MULT_BASE);
 });
 
-test("effectiveCritMultiplier sums only target='critmult' rolls", () => {
+test("effectiveCritMultiplier sums rolls onto the base, ignoring non-critmult", () => {
   const v = effectiveCritMultiplier([
     { target: "critmult", multiplier: 1 },
     { target: "critmult", multiplier: 1 },
@@ -255,16 +262,15 @@ test("effectiveCritMultiplier sums only target='critmult' rolls", () => {
     { target: "crit", multiplier: 0.01 },
     { target: "farm", multiplier: 4 },
   ]);
-  expect(v).toBe(1);
+  expect(v).toBe(CRIT_MULT_BASE + 1);
 });
 
-test("effectiveCritMultiplier floors at 0 (no negative multiplier)", () => {
-  const v = effectiveCritMultiplier([
-    { target: "critmult", multiplier: -1 },
-    { target: "critmult", multiplier: -1 },
-    { target: "critmult", multiplier: -1 },
-  ]);
-  expect(v).toBe(0);
+test("effectiveCritMultiplier floors at 0 when negatives overwhelm the base", () => {
+  const rolls = Array.from({ length: 20 }, () => ({
+    target: "critmult",
+    multiplier: -1,
+  }));
+  expect(effectiveCritMultiplier(rolls)).toBe(0);
 });
 
 test("effectiveCritMultiplier has no upper clamp", () => {
@@ -272,5 +278,5 @@ test("effectiveCritMultiplier has no upper clamp", () => {
     target: "critmult",
     multiplier: 1,
   }));
-  expect(effectiveCritMultiplier(rolls)).toBe(25);
+  expect(effectiveCritMultiplier(rolls)).toBe(CRIT_MULT_BASE + 25);
 });

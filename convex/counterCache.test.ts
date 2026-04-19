@@ -3,15 +3,16 @@ import { expect, test } from "vitest";
 import schema from "./schema";
 import { seedServer } from "./testing/seed";
 import { computeCounterCache, recomputeAndPatchCache } from "./counterCache";
+import { CRIT_CHANCE_BASE, CRIT_MULT_BASE } from "./perks/config";
 
-test("computeCounterCache returns 0 crit chance and 0 crit mult when no rolls", async () => {
+test("computeCounterCache returns base crit chance and multiplier when no rolls", async () => {
   const t = convexTest(schema);
   const serverId = await seedServer(t);
   const values = await t.run(async (ctx) =>
     computeCounterCache(ctx, serverId, undefined),
   );
-  expect(values.cachedCritChance).toBe(0);
-  expect(values.cachedCritMultiplier).toBe(0);
+  expect(values.cachedCritChance).toBe(CRIT_CHANCE_BASE);
+  expect(values.cachedCritMultiplier).toBe(CRIT_MULT_BASE);
 });
 
 test("computeCounterCache reflects crit rolls", async () => {
@@ -50,8 +51,8 @@ test("computeCounterCache reflects crit rolls", async () => {
   const values = await t.run(async (ctx) =>
     computeCounterCache(ctx, serverId, undefined),
   );
-  expect(values.cachedCritChance).toBeCloseTo(0.03, 10);
-  expect(values.cachedCritMultiplier).toBe(2);
+  expect(values.cachedCritChance).toBeCloseTo(CRIT_CHANCE_BASE + 0.03, 10);
+  expect(values.cachedCritMultiplier).toBe(CRIT_MULT_BASE + 2);
 });
 
 test("recomputeAndPatchCache writes crit fields onto counter row", async () => {
@@ -79,8 +80,8 @@ test("recomputeAndPatchCache writes crit fields onto counter row", async () => {
     await recomputeAndPatchCache(ctx, counter!, serverId, undefined);
   });
   const row = await t.run(async (ctx) => ctx.db.query("counter").first());
-  expect(row?.cachedCritChance).toBeCloseTo(0.04, 10);
-  expect(row?.cachedCritMultiplier).toBe(5);
+  expect(row?.cachedCritChance).toBeCloseTo(CRIT_CHANCE_BASE + 0.04, 10);
+  expect(row?.cachedCritMultiplier).toBe(CRIT_MULT_BASE + 5);
 });
 
 test("computeCounterCache crit fields scope per-player in independent mode", async () => {
@@ -110,8 +111,8 @@ test("computeCounterCache crit fields scope per-player in independent mode", asy
   const bob = await t.run(async (ctx) =>
     computeCounterCache(ctx, indep, "bob"),
   );
-  expect(alice.cachedCritChance).toBeCloseTo(0.05, 10);
-  expect(alice.cachedCritMultiplier).toBe(2);
-  expect(bob.cachedCritChance).toBe(0);
-  expect(bob.cachedCritMultiplier).toBe(0);
+  expect(alice.cachedCritChance).toBeCloseTo(CRIT_CHANCE_BASE + 0.05, 10);
+  expect(alice.cachedCritMultiplier).toBe(CRIT_MULT_BASE + 2);
+  expect(bob.cachedCritChance).toBe(CRIT_CHANCE_BASE);
+  expect(bob.cachedCritMultiplier).toBe(CRIT_MULT_BASE);
 });

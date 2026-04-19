@@ -1,10 +1,17 @@
 import { convexTest } from "convex-test";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
 import { seedServer } from "./testing/seed";
 
 const SC = { serverCode: "public" };
+
+beforeEach(() => {
+  vi.spyOn(Math, "random").mockReturnValue(0.99);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 test("get returns null when no counter exists", async () => {
   const t = convexTest(schema);
