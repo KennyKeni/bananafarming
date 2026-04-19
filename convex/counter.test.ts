@@ -163,54 +163,24 @@ test("two increments for the same player accumulate correctly", async () => {
   }
 });
 
-test("increment silently drops a second click within 40ms from same player", async () => {
+test("increment counts every click, even rapid ones from the same player", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
   try {
     const t = convexTest(schema);
     await seedServer(t);
     await t.mutation(api.counter.increment, { ...SC, playerId: "rapid" });
-    vi.advanceTimersByTime(10);
+    vi.advanceTimersByTime(5);
+    await t.mutation(api.counter.increment, { ...SC, playerId: "rapid" });
+    vi.advanceTimersByTime(5);
     await t.mutation(api.counter.increment, { ...SC, playerId: "rapid" });
     const result = await t.query(api.counter.get, { ...SC, playerId: "x" });
-    expect(result?.count).toBe(1);
+    expect(result?.count).toBe(3);
     const profiles = await t.run(async (ctx) =>
       ctx.db.query("playerServerProfiles").collect(),
     );
-    expect(profiles[0].clickCount).toBe(1);
-    expect(profiles[0].clickBananas).toBe(1);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("increment accepts a second click after the throttle window elapses", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
-  try {
-    const t = convexTest(schema);
-    await seedServer(t);
-    await t.mutation(api.counter.increment, { ...SC, playerId: "patient" });
-    vi.advanceTimersByTime(100);
-    await t.mutation(api.counter.increment, { ...SC, playerId: "patient" });
-    const result = await t.query(api.counter.get, { ...SC, playerId: "x" });
-    expect(result?.count).toBe(2);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("rate limit is per-player: other players are not affected", async () => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
-  try {
-    const t = convexTest(schema);
-    await seedServer(t);
-    await t.mutation(api.counter.increment, { ...SC, playerId: "alice" });
-    vi.advanceTimersByTime(5);
-    await t.mutation(api.counter.increment, { ...SC, playerId: "bob" });
-    const result = await t.query(api.counter.get, { ...SC, playerId: "x" });
-    expect(result?.count).toBe(2);
+    expect(profiles[0].clickCount).toBe(3);
+    expect(profiles[0].clickBananas).toBe(3);
   } finally {
     vi.useRealTimers();
   }

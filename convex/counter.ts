@@ -4,10 +4,8 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { totalClickPower, type UpgradeKey } from "./upgrades/config";
 import { effectiveMultipliers } from "./perks/config";
-import { attributeClick, getProfile } from "./players";
+import { attributeClick } from "./players";
 import { resolveServerScope } from "./servers/scope";
-
-const MIN_CLICK_INTERVAL_MS = 40;
 
 async function getScopedCounter(
   ctx: QueryCtx | MutationCtx,
@@ -35,14 +33,6 @@ export const increment = mutation({
   handler: async (ctx, args) => {
     const scope = await resolveServerScope(ctx, args);
     const now = Date.now();
-
-    const existingProfile = await getProfile(ctx, args.playerId, scope.serverId);
-    if (
-      existingProfile?.lastClickAt != null &&
-      now - existingProfile.lastClickAt < MIN_CLICK_INTERVAL_MS
-    ) {
-      return;
-    }
 
     const upgradeRows = await ctx.db
       .query("upgrades")
