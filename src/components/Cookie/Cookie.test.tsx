@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 
@@ -27,10 +27,7 @@ import { Cookie } from "./Cookie";
 import { usePendingOwnClicks } from "../../hooks/usePendingOwnClicks";
 
 type CookieProps = React.ComponentProps<typeof Cookie>;
-type HarnessProps = Omit<
-  CookieProps,
-  "pendingOwnClicks" | "pendingOwnClicksRef" | "onBumpPending"
->;
+type HarnessProps = Omit<CookieProps, "pendingOwnClicks" | "onBumpPending">;
 
 function CookieHarness(props: HarnessProps) {
   const p = usePendingOwnClicks();
@@ -38,7 +35,6 @@ function CookieHarness(props: HarnessProps) {
     <Cookie
       {...props}
       pendingOwnClicks={p.pending}
-      pendingOwnClicksRef={p.pendingRef}
       onBumpPending={p.bump}
     />
   );
@@ -84,6 +80,7 @@ function renderCookie(opts: RenderOpts) {
 
 describe("Cookie", () => {
   beforeEach(() => {
+    vi.useRealTimers();
     mockIncrement.mockReset();
     mockEnsurePlayer.mockReset();
     mockUseMutation.mockClear();
@@ -110,21 +107,60 @@ describe("Cookie", () => {
     expect(screen.getByText(/grown/i)).toBeInTheDocument();
   });
 
-  test("calls increment mutation when cookie clicked", async () => {
-    const user = userEvent.setup();
-    renderCookie({ count: 5 });
-    await user.click(screen.getByRole("button", { name: /banana/i }));
-    expect(mockIncrement).toHaveBeenCalledTimes(1);
+  test("calls increment mutation after the batch window when cookie clicked", async () => {
+    vi.useFakeTimers();
+    try {
+      renderCookie({ count: 5 });
+      fireEvent.click(screen.getByRole("button", { name: /banana/i }));
+      expect(mockIncrement).not.toHaveBeenCalled();
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(mockIncrement).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  test("forwards the stored playerId to the increment mutation", async () => {
-    const user = userEvent.setup();
-    renderCookie({ count: 5 });
-    await user.click(screen.getByRole("button", { name: /banana/i }));
-    expect(mockIncrement).toHaveBeenCalledWith({
-      playerId: "test-player",
-      serverCode: "public",
-    });
+  test("batches rapid clicks into a single mutation with count=N", async () => {
+    vi.useFakeTimers();
+    try {
+      renderCookie({ count: 5 });
+      const btn = screen.getByRole("button", { name: /banana/i });
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+      expect(mockIncrement).not.toHaveBeenCalled();
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(mockIncrement).toHaveBeenCalledTimes(1);
+      expect(mockIncrement).toHaveBeenCalledWith({
+        playerId: "test-player",
+        serverCode: "public",
+        count: 3,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("forwards the stored playerId and count to the increment mutation", async () => {
+    vi.useFakeTimers();
+    try {
+      renderCookie({ count: 5 });
+      fireEvent.click(screen.getByRole("button", { name: /banana/i }));
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(mockIncrement).toHaveBeenCalledWith({
+        playerId: "test-player",
+        serverCode: "public",
+        count: 1,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("ensures the player on mount with the stored playerId", () => {
@@ -213,19 +249,6 @@ describe("Cookie", () => {
     expect(btn.className).not.toMatch(/cookie--pulse/);
   });
 
-  test("shows popup when another user's click increases count by clickPower", () => {
-    const { reset } = renderCookie({ count: 5, upgrades: {} });
-    reset({ count: 6, upgrades: {} });
-    expect(screen.getAllByText("+1").length).toBe(1);
-  });
-
-  test("remote click popup reflects shared click power from upgrades", () => {
-    const { reset } = renderCookie({ count: 10, upgrades: { click: 2 } });
-    // clickPower = 1 + 2 = 3
-    reset({ count: 13, upgrades: { click: 2 } });
-    expect(screen.getAllByText("+3").length).toBe(1);
-  });
-
   test("holding Enter does not auto-repeat the click", () => {
     renderCookie({ count: 5 });
     const btn = screen.getByRole("button", { name: /banana/i });
@@ -238,13 +261,6 @@ describe("Cookie", () => {
     const btn = screen.getByRole("button", { name: /banana/i });
     const allowed = fireEvent.keyDown(btn, { key: "Enter", repeat: false });
     expect(allowed).toBe(true);
-  });
-
-  test("remote-click popup has an inline color style (visually distinct)", () => {
-    const { reset } = renderCookie({ count: 5, upgrades: {} });
-    reset({ count: 6, upgrades: {} });
-    const popup = screen.getByText("+1");
-    expect(popup.getAttribute("style") ?? "").toMatch(/color:/);
   });
 
   test("own-click popup has no inline color (uses default accent)", async () => {
@@ -294,7 +310,9 @@ describe("Cookie", () => {
     const user = userEvent.setup();
     const { reset } = renderCookie({ count: 5, upgrades: {} });
     await user.click(screen.getByRole("button", { name: /banana/i }));
-    // server confirms our click: count bumps by clickPower (=1)
+    // server confirms our click: count bumps by clickPower (=1).
+    // Remote-click popups are dropped under batching, so only the local
+    // click popup should be visible.
     reset({ count: 6, upgrades: {} });
     expect(screen.getAllByText("+1").length).toBe(1);
   });
@@ -308,14 +326,34 @@ describe("Cookie", () => {
     expect(screen.getByTestId("count")).toHaveTextContent("6");
   });
 
-  test("optimistic count reconciles when server confirms the click", async () => {
-    const user = userEvent.setup();
-    const { reset } = renderCookie({ count: 5, upgrades: {} });
-    await user.click(screen.getByRole("button", { name: /banana/i }));
-    expect(screen.getByTestId("count")).toHaveTextContent("6");
-    // server catches up — display should stay at 6 (no double-bump)
-    reset({ count: 6, upgrades: {} });
-    expect(screen.getByTestId("count")).toHaveTextContent("6");
+  test("optimistic count reconciles when the batched mutation resolves", async () => {
+    vi.useFakeTimers();
+    try {
+      const resolvers: Array<() => void> = [];
+      mockIncrement.mockImplementation(
+        () => new Promise<void>((r) => resolvers.push(r)),
+      );
+      const { reset } = renderCookie({ count: 5, upgrades: {} });
+      fireEvent.click(screen.getByRole("button", { name: /banana/i }));
+      expect(screen.getByTestId("count")).toHaveTextContent("6");
+
+      // Flush the batch window — mutation fires with count=1
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      // Server commits the batch; reactive count arrives
+      reset({ count: 6, upgrades: {} });
+      expect(screen.getByTestId("count")).toHaveTextContent("7");
+
+      // Resolve the mutation — pending drains, display converges to 6
+      await act(async () => {
+        resolvers[0]();
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId("count")).toHaveTextContent("6");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("optimistic count stacks multi-click bumps with click upgrades", async () => {
@@ -327,5 +365,72 @@ describe("Cookie", () => {
     await user.click(btn);
     // 2 clicks × 3 = +6 optimistic
     expect(screen.getByTestId("count")).toHaveTextContent("16");
+  });
+
+  test("batched mutation drains pending by the full batch size on resolve", async () => {
+    vi.useFakeTimers();
+    try {
+      const resolvers: Array<() => void> = [];
+      mockIncrement.mockImplementation(
+        () => new Promise<void>((r) => resolvers.push(r)),
+      );
+      const { reset } = renderCookie({ count: 5, upgrades: {} });
+      const btn = screen.getByRole("button", { name: /banana/i });
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+      // 3 pending clicks × clickPower=1 → display = 5 + 3 = 8
+      expect(screen.getByTestId("count")).toHaveTextContent("8");
+
+      // Flush the batch — single mutation fires with count=3
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(mockIncrement).toHaveBeenCalledTimes(1);
+
+      // Server commits the batch; reactive delivers the +3 jump
+      reset({ count: 8, upgrades: {} });
+
+      // Resolve the batched mutation → pending drains by 3 at once
+      await act(async () => {
+        resolvers[0]();
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId("count")).toHaveTextContent("8");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("caps per-batch clicks at 50 and rolls the overflow into the next batch", async () => {
+    vi.useFakeTimers();
+    try {
+      mockIncrement.mockImplementation(() => Promise.resolve());
+      renderCookie({ count: 0, upgrades: {} });
+      const btn = screen.getByRole("button", { name: /banana/i });
+      for (let i = 0; i < 55; i++) {
+        fireEvent.click(btn);
+      }
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(mockIncrement).toHaveBeenCalledTimes(1);
+      expect(mockIncrement).toHaveBeenLastCalledWith({
+        playerId: "test-player",
+        serverCode: "public",
+        count: 50,
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(mockIncrement).toHaveBeenCalledTimes(2);
+      expect(mockIncrement).toHaveBeenLastCalledWith({
+        playerId: "test-player",
+        serverCode: "public",
+        count: 5,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

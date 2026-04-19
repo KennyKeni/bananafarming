@@ -21,16 +21,18 @@ type Props = {
 
 export function LootboxReels({ target, multiplier, spinning, spinKey }: Props) {
   const targetStrip = useMemo(() => {
+    const finalItem = TARGET_EMOJIS[target];
+    if (!spinning) return [finalItem];
     const pool = TARGETS.map((t) => TARGET_EMOJIS[t]);
-    return buildStrip(pool, TARGET_EMOJIS[target]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, spinKey]);
+    return buildStrip(pool, finalItem);
+  }, [target, spinning]);
 
   const multiplierStrip = useMemo(() => {
+    const finalItem = formatMul(multiplier);
+    if (!spinning) return [finalItem];
     const pool = MULTIPLIERS.map((m) => formatMul(m));
-    return buildStrip(pool, formatMul(multiplier));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [multiplier, spinKey]);
+    return buildStrip(pool, finalItem);
+  }, [multiplier, spinning]);
 
   return (
     <div

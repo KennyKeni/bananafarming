@@ -1,16 +1,11 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
-import { SPECIALS, UPGRADES } from "../../../convex/upgrades/config";
-import { TARGETS, type PerkTarget } from "../../../convex/perks/config";
+import { UPGRADES } from "../../../convex/upgrades/config";
 import { usePlayerId } from "../../hooks/usePlayerId";
 import { useServer } from "../../contexts/ServerContext";
 import { cn } from "../../lib/cn";
-import { LootboxModal } from "../Lootbox";
 import { UpgradeRow } from "./UpgradeRow";
-import { LootboxRow } from "./LootboxRow";
-import { PerksCollected } from "./PerksCollected";
-import { useLootbox } from "./useLootbox";
 
 const PANEL_ID = "upgrades-panel";
 
@@ -20,7 +15,6 @@ const PANEL_BASE =
 type Props = {
   counter: { count: number } | null | undefined;
   upgrades: Record<string, { owned: number; cost: number }> | undefined;
-  multipliers: Record<PerkTarget, number> | undefined;
   optimisticBananas?: number;
   desktopExpanded?: boolean;
   onDesktopToggle?: () => void;
@@ -32,7 +26,6 @@ type Props = {
 export function UpgradesPanel({
   counter,
   upgrades: list,
-  multipliers,
   optimisticBananas = 0,
   desktopExpanded = true,
   onDesktopToggle,
@@ -42,14 +35,11 @@ export function UpgradesPanel({
 }: Props) {
   const playerId = usePlayerId();
   const { code: serverCode } = useServer();
-  const lootboxInfo = useQuery(api.perks.lootboxCost, {});
   const buy = useMutation(api.upgrades.buy);
   const [internalOpen, setInternalOpen] = useState(false);
-  const lootbox = SPECIALS.find((s) => s.key === "lootbox")!;
   const mobileOpen = mobileOpenProp ?? internalOpen;
   const toggleMobile = onMobileToggle ?? (() => setInternalOpen((v) => !v));
   const pillHidden = !!mobileAnyOpen;
-  const { opening, rolled, open, dismiss } = useLootbox(playerId, serverCode);
 
   if (counter === undefined || list === undefined) {
     return (
@@ -60,11 +50,6 @@ export function UpgradesPanel({
   }
 
   const count = (counter?.count ?? 0) + optimisticBananas;
-  const lootboxCost = lootboxInfo?.cost ?? lootbox.baseCost;
-  const lootboxDisabled = count < lootboxCost || opening;
-  const interestingTargets = multipliers
-    ? TARGETS.filter((t) => (multipliers[t] ?? 1) !== 1)
-    : [];
 
   return (
     <>
@@ -134,33 +119,9 @@ export function UpgradesPanel({
                 );
               })}
             </ul>
-            <hr className="my-3 border-0 border-t border-dashed border-accent/30" />
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
-              <LootboxRow
-                emoji={lootbox.emoji}
-                name={lootbox.name}
-                cost={lootboxCost}
-                disabled={lootboxDisabled}
-                onClick={() => void open()}
-              />
-            </ul>
-            {multipliers && (
-              <PerksCollected
-                targets={interestingTargets}
-                multipliers={multipliers}
-              />
-            )}
           </div>
         </div>
       </aside>
-      {rolled && (
-        <LootboxModal
-          roll={rolled}
-          onClose={dismiss}
-          onSpinAgain={open}
-          canSpinAgain={count >= lootboxCost && !opening}
-        />
-      )}
     </>
   );
 }

@@ -5,12 +5,20 @@ import {
   TARGETS,
   TARGET_EMOJIS,
   effectiveMultipliers,
+  lootboxCostAt,
   pickLootboxRoll,
 } from "./config";
 
-test("LOOTBOX_COST is flat (no per-purchase scaling)", () => {
+test("LOOTBOX_COST is the base cost before any doubling", () => {
   expect(LOOTBOX_COST).toBeGreaterThan(0);
   expect(Number.isInteger(LOOTBOX_COST)).toBe(true);
+});
+
+test("lootboxCostAt doubles with each open", () => {
+  expect(lootboxCostAt(0)).toBe(LOOTBOX_COST);
+  expect(lootboxCostAt(1)).toBe(LOOTBOX_COST * 2);
+  expect(lootboxCostAt(2)).toBe(LOOTBOX_COST * 4);
+  expect(lootboxCostAt(3)).toBe(LOOTBOX_COST * 8);
 });
 
 test("TARGETS includes the 4 cps tiers and click", () => {
@@ -41,8 +49,8 @@ test("MULTIPLIERS is reciprocal-symmetric around 1", () => {
   }
 });
 
-test("MULTIPLIERS contains the neutral 1.0", () => {
-  expect(MULTIPLIERS).toContain(1);
+test("MULTIPLIERS excludes the neutral 1.0 (every roll must change something)", () => {
+  expect(MULTIPLIERS).not.toContain(1);
 });
 
 test("MULTIPLIERS are all clean decimals (no 0.33-style rounding)", () => {

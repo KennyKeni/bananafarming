@@ -2,27 +2,17 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 
-const mockUseQuery = vi.fn<(name: unknown) => unknown>();
 const mockBuy = vi.fn();
-const mockOpenLootbox = vi.fn<(...args: unknown[]) => Promise<unknown>>();
-const mockUseMutation = vi.fn<(name: unknown) => unknown>((name) => {
-  if (name === "perks.openLootbox") return mockOpenLootbox;
-  return mockBuy;
-});
+const mockUseMutation = vi.fn<(name: unknown) => unknown>(() => mockBuy);
 
 vi.mock("convex/react", () => ({
-  useQuery: (name: unknown) => mockUseQuery(name),
+  useQuery: () => undefined,
   useMutation: (name: unknown) => mockUseMutation(name),
 }));
 
 vi.mock("../../../convex/_generated/api", () => ({
   api: {
     upgrades: { buy: "upgrades.buy" },
-    perks: {
-      recentRolls: "perks.recentRolls",
-      lootboxCost: "perks.lootboxCost",
-      openLootbox: "perks.openLootbox",
-    },
   },
 }));
 
@@ -37,36 +27,20 @@ const DEFAULT_LIST: Record<string, { owned: number; cost: number }> = {
   gstack: { owned: 0, cost: 1000000000 },
 };
 
-const DEFAULT_MULTIPLIERS: Record<string, number> = {
-  cursor: 1,
-  grandma: 1,
-  farm: 1,
-  mine: 1,
-  click: 1,
-};
-
 type RenderOpts = {
   count?: number | null;
   list?: Record<string, { owned: number; cost: number }>;
-  multipliers?: Record<string, number>;
-  lootboxCost?: { cost: number };
   pendingQueries?: boolean;
 };
 
 type PanelProps = React.ComponentProps<typeof UpgradesPanel>;
 
 function renderPanel(opts: RenderOpts = {}, extraProps: Partial<PanelProps> = {}) {
-  mockUseQuery.mockImplementation((name) => {
-    if (name === "perks.lootboxCost") return opts.lootboxCost ?? { cost: 500 };
-    return undefined;
-  });
-
   if (opts.pendingQueries) {
     return render(
       <UpgradesPanel
         counter={undefined}
         upgrades={undefined}
-        multipliers={undefined}
         {...extraProps}
       />,
     );
@@ -80,7 +54,6 @@ function renderPanel(opts: RenderOpts = {}, extraProps: Partial<PanelProps> = {}
     <UpgradesPanel
       counter={counter}
       upgrades={opts.list ?? DEFAULT_LIST}
-      multipliers={opts.multipliers ?? DEFAULT_MULTIPLIERS}
       {...extraProps}
     />,
   );
@@ -89,14 +62,9 @@ function renderPanel(opts: RenderOpts = {}, extraProps: Partial<PanelProps> = {}
 describe("UpgradesPanel", () => {
   beforeEach(() => {
     window.localStorage.setItem("banana-farm:playerId", "test-player");
-    mockUseQuery.mockReset();
     mockBuy.mockReset();
-    mockOpenLootbox.mockReset();
     mockUseMutation.mockClear();
-    mockUseMutation.mockImplementation((name) => {
-      if (name === "perks.openLootbox") return mockOpenLootbox;
-      return mockBuy;
-    });
+    mockUseMutation.mockImplementation(() => mockBuy);
   });
 
   test("renders a row for each configured upgrade", () => {
@@ -235,41 +203,7 @@ describe("UpgradesPanel", () => {
     expect(onMobileToggle).toHaveBeenCalledTimes(1);
   });
 
-  test("renders a lootbox row in the shop", () => {
-    renderPanel({ count: 2000 });
-    expect(screen.getByTestId("special-row-lootbox")).toBeInTheDocument();
-  });
-
-  test("lootbox row shows a flat cost (500) that does not scale", () => {
-    renderPanel({ count: 5000 });
-    const row = screen.getByTestId("special-row-lootbox");
-    expect(within(row).getByText("500")).toBeInTheDocument();
-  });
-
-  test("lootbox row is disabled when count is below the cost", () => {
-    renderPanel({ count: 100 });
-    expect(screen.getByTestId("special-row-lootbox")).toBeDisabled();
-  });
-
-  test("clicking the lootbox row calls openLootbox with the playerId", async () => {
-    mockOpenLootbox.mockResolvedValue({ target: "cursor", multiplier: 2 });
-    const user = userEvent.setup();
-    renderPanel({ count: 2000 });
-    await user.click(screen.getByTestId("special-row-lootbox"));
-    expect(mockOpenLootbox).toHaveBeenCalledTimes(1);
-    expect(mockOpenLootbox).toHaveBeenCalledWith({
-      playerId: "test-player",
-      serverCode: "public",
-    });
-  });
-
-  test("perks section is hidden when all multipliers are 1", () => {
-    renderPanel({ count: 0 });
-    expect(screen.queryByTestId("perks-collected")).not.toBeInTheDocument();
-  });
-
   test("optimisticBananas unlocks an upgrade that would be unaffordable by server count alone", () => {
-    // server count = 8; cursor costs 10; with +5 optimistic → count = 13 → affordable
     renderPanel(
       { count: 8, list: { ...DEFAULT_LIST, cursor: { owned: 0, cost: 10 } } },
       { optimisticBananas: 5 },
@@ -283,19 +217,5 @@ describe("UpgradesPanel", () => {
       { optimisticBananas: 1 },
     );
     expect(screen.getByTestId("upgrade-row-cursor")).toBeDisabled();
-  });
-
-  test("perks section lists only targets whose multiplier ≠ 1", () => {
-    renderPanel({
-      count: 0,
-      multipliers: { cursor: 2.5, grandma: 1, farm: 0.5, mine: 1, click: 1 },
-    });
-    const section = screen.getByTestId("perks-collected");
-    expect(within(section).getByText(/Cursor/i)).toBeInTheDocument();
-    expect(within(section).getByText(/2\.5×/)).toBeInTheDocument();
-    expect(within(section).getByText(/Farm/i)).toBeInTheDocument();
-    expect(within(section).getByText(/0\.5×/)).toBeInTheDocument();
-    expect(within(section).queryByText(/Grandma/i)).not.toBeInTheDocument();
-    expect(within(section).queryByText(/Mine/i)).not.toBeInTheDocument();
   });
 });

@@ -186,6 +186,54 @@ test("increment counts every click, even rapid ones from the same player", async
   }
 });
 
+test("increment accepts a batched count and adds clickPower * count", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 0, serverId });
+    await ctx.db.insert("upgrades", { key: "click", owned: 2, serverId });
+  });
+  await t.mutation(api.counter.increment, {
+    ...SC,
+    playerId: "batch-1",
+    count: 5,
+  });
+  const result = await t.query(api.counter.get, { ...SC, playerId: "x" });
+  // clickPower = 1 + 2 = 3; gain = 3 * 5 = 15
+  expect(result?.count).toBe(15);
+  const profiles = await t.run(async (ctx) =>
+    ctx.db.query("playerServerProfiles").collect(),
+  );
+  expect(profiles[0].clickBananas).toBe(15);
+  expect(profiles[0].clickCount).toBe(5);
+});
+
+test("increment defaults count to 1 when omitted", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 0, serverId });
+  });
+  await t.mutation(api.counter.increment, { ...SC, playerId: "single" });
+  const result = await t.query(api.counter.get, { ...SC, playerId: "x" });
+  expect(result?.count).toBe(1);
+  const profiles = await t.run(async (ctx) =>
+    ctx.db.query("playerServerProfiles").collect(),
+  );
+  expect(profiles[0].clickCount).toBe(1);
+});
+
+test("increment rejects count below 1 or above 50", async () => {
+  const t = convexTest(schema);
+  await seedServer(t);
+  await expect(
+    t.mutation(api.counter.increment, { ...SC, playerId: "p", count: 0 }),
+  ).rejects.toThrow();
+  await expect(
+    t.mutation(api.counter.increment, { ...SC, playerId: "p", count: 51 }),
+  ).rejects.toThrow();
+});
+
 test("increment applies a click-target perkRoll multiplier to the gain", async () => {
   const t = convexTest(schema);
   const serverId = await seedServer(t);
@@ -328,6 +376,98 @@ test("independent-mode server scopes counter per-player", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("increment uses cachedClickPower without re-reading upgrades", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 0,
+      cachedClickPower: 7,
+      cachedCps: 0,
+      serverId,
+    });
+  });
+  await t.mutation(api.counter.increment, { ...SC, playerId: "p" });
+  const result = await t.query(api.counter.get, { ...SC, playerId: "p" });
+  expect(result?.count).toBe(7);
+  const profiles = await t.run(async (ctx) =>
+    ctx.db.query("playerServerProfiles").collect(),
+  );
+  expect(profiles[0].clickBananas).toBe(7);
+});
+
+test("increment populates cache on legacy counter missing cache fields", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 10, serverId });
+    await ctx.db.insert("upgrades", { key: "click", owned: 3, serverId });
+  });
+  await t.mutation(api.counter.increment, { ...SC, playerId: "p" });
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  expect(counter?.count).toBe(14);
+  expect(counter?.cachedClickPower).toBe(4);
+  expect(counter?.cachedCps).toBe(0);
+});
+
+test("increment seeds cache on counter creation from upgrades + perks", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("upgrades", { key: "click", owned: 2, serverId });
+    await ctx.db.insert("upgrades", { key: "cursor", owned: 3, serverId });
+    await ctx.db.insert("perkRolls", {
+      target: "click",
+      multiplier: 2,
+      rolledAt: 1,
+      playerId: "a",
+      serverId,
+    });
+  });
+  await t.mutation(api.counter.increment, { ...SC, playerId: "p" });
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  expect(counter?.cachedClickPower).toBe(6);
+  expect(counter?.cachedCps).toBe(3);
+  expect(counter?.count).toBe(6);
+});
+
+test("reset restores cache to defaults (clickPower 1, cps 0)", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 500,
+      cachedClickPower: 99,
+      cachedCps: 42,
+      serverId,
+    });
+  });
+  await t.mutation(api.counter.reset, { ...SC, playerId: "x" });
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  expect(counter?.count).toBe(0);
+  expect(counter?.cachedClickPower).toBe(1);
+  expect(counter?.cachedCps).toBe(0);
+});
+
+test("increment does not touch lastSeenAt on the profile", async () => {
+  const t = convexTest(schema);
+  await seedServer(t);
+  await t.mutation(api.counter.increment, { ...SC, playerId: "p-seen" });
+  const profile = await t.run(async (ctx) =>
+    ctx.db
+      .query("playerServerProfiles")
+      .withIndex("by_player_and_server", (q) => q.eq("playerId", "p-seen"))
+      .first(),
+  );
+  expect(profile?.lastSeenAt).toBeUndefined();
 });
 
 test("increment on unknown server throws unknown_server", async () => {

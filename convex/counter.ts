@@ -1,11 +1,12 @@
-import { v } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
-import { totalClickPower, type UpgradeKey } from "./upgrades/config";
-import { effectiveMultipliers } from "./perks/config";
 import { attributeClick } from "./players";
 import { resolveServerScope } from "./servers/scope";
+import { computeCounterCache, ensureCounterCache } from "./counterCache";
+
+const MAX_BATCH_CLICKS = 50;
 
 async function getScopedCounter(
   ctx: QueryCtx | MutationCtx,
@@ -29,44 +30,57 @@ export const get = query({
 });
 
 export const increment = mutation({
-  args: { serverCode: v.string(), playerId: v.string() },
+  args: {
+    serverCode: v.string(),
+    playerId: v.string(),
+    count: v.optional(v.number()),
+  },
   handler: async (ctx, args) => {
+    const clicks = args.count ?? 1;
+    if (!Number.isInteger(clicks) || clicks < 1 || clicks > MAX_BATCH_CLICKS) {
+      throw new ConvexError({ code: "invalid_count" });
+    }
+
     const scope = await resolveServerScope(ctx, args);
     const now = Date.now();
 
-    const upgradeRows = await ctx.db
-      .query("upgrades")
-      .withIndex("by_server_scope_and_key", (q) =>
-        q.eq("serverId", scope.serverId).eq("scopePlayerId", scope.scopePlayerId),
-      )
-      .collect();
-    const ownedByKey: Partial<Record<UpgradeKey, number>> = {};
-    for (const row of upgradeRows) {
-      ownedByKey[row.key as UpgradeKey] = row.owned;
-    }
-    const perkRollRows = await ctx.db
-      .query("perkRolls")
-      .withIndex("by_server_and_scope", (q) =>
-        q.eq("serverId", scope.serverId).eq("scopePlayerId", scope.scopePlayerId),
-      )
-      .collect();
-    const multipliers = effectiveMultipliers(perkRollRows);
-    const gain = totalClickPower(ownedByKey, multipliers);
+    const existing = await getScopedCounter(
+      ctx,
+      scope.serverId,
+      scope.scopePlayerId,
+    );
 
-    const existing = await getScopedCounter(ctx, scope.serverId, scope.scopePlayerId);
+    let gain: number;
     if (existing) {
+      const cache = await ensureCounterCache(
+        ctx,
+        existing,
+        scope.serverId,
+        scope.scopePlayerId,
+      );
+      gain = cache.cachedClickPower * clicks;
       await ctx.db.patch(existing._id, { count: existing.count + gain });
     } else {
+      const cache = await computeCounterCache(
+        ctx,
+        scope.serverId,
+        scope.scopePlayerId,
+      );
+      gain = cache.cachedClickPower * clicks;
       await ctx.db.insert("counter", {
         count: gain,
+        cachedClickPower: cache.cachedClickPower,
+        cachedCps: cache.cachedCps,
         serverId: scope.serverId,
         scopePlayerId: scope.scopePlayerId,
       });
     }
+
     await attributeClick(ctx, {
       playerId: args.playerId,
       serverId: scope.serverId,
       gain,
+      clicks,
       now,
     });
   },
@@ -76,9 +90,17 @@ export const reset = mutation({
   args: { serverCode: v.string(), playerId: v.string() },
   handler: async (ctx, args) => {
     const scope = await resolveServerScope(ctx, args);
-    const existing = await getScopedCounter(ctx, scope.serverId, scope.scopePlayerId);
+    const existing = await getScopedCounter(
+      ctx,
+      scope.serverId,
+      scope.scopePlayerId,
+    );
     if (existing) {
-      await ctx.db.patch(existing._id, { count: 0 });
+      await ctx.db.patch(existing._id, {
+        count: 0,
+        cachedClickPower: 1,
+        cachedCps: 0,
+      });
     }
     const upgrades = await ctx.db
       .query("upgrades")

@@ -65,7 +65,7 @@ test("recentRolls returns rolls newest-first", async () => {
   expect(rolls[1].target).toBe("cursor");
 });
 
-test("openLootbox deducts flat LOOTBOX_COST (no scaling)", async () => {
+test("openLootbox cost doubles per open for the same player", async () => {
   const t = convexTest(schema);
   const serverId = await seedServer(t);
   await t.run(async (ctx) => {
@@ -80,7 +80,28 @@ test("openLootbox deducts flat LOOTBOX_COST (no scaling)", async () => {
     vi.restoreAllMocks();
   }
   const counter = await t.query(api.counter.get, SC);
-  expect(counter?.count).toBe(5000 - LOOTBOX_COST * 3);
+  // 500 + 1000 + 2000 = 3500
+  expect(counter?.count).toBe(5000 - 3500);
+});
+
+test("resetPerks restores lootbox cost to base", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 5000, serverId });
+  });
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  try {
+    await t.mutation(api.perks.openLootbox, SC);
+    await t.mutation(api.perks.openLootbox, SC);
+  } finally {
+    vi.restoreAllMocks();
+  }
+  const beforeReset = await t.query(api.perks.lootboxCost, SC);
+  expect(beforeReset.cost).toBe(LOOTBOX_COST * 4);
+  await t.mutation(api.perks.resetPerks, SC);
+  const afterReset = await t.query(api.perks.lootboxCost, SC);
+  expect(afterReset.cost).toBe(LOOTBOX_COST);
 });
 
 test("openLootbox inserts one perkRolls row per open", async () => {
@@ -139,10 +160,10 @@ test("openLootbox rejects when counter does not exist", async () => {
   await expect(t.mutation(api.perks.openLootbox, SC)).rejects.toThrow();
 });
 
-test("lootboxCost returns flat cost always", async () => {
+test("lootboxCost starts at base and doubles per open", async () => {
   const t = convexTest(schema);
   const serverId = await seedServer(t);
-  const a = await t.query(api.perks.lootboxCost);
+  const a = await t.query(api.perks.lootboxCost, SC);
   await t.run(async (ctx) => {
     await ctx.db.insert("counter", { count: 5000, serverId });
   });
@@ -152,9 +173,9 @@ test("lootboxCost returns flat cost always", async () => {
   } finally {
     vi.restoreAllMocks();
   }
-  const b = await t.query(api.perks.lootboxCost);
+  const b = await t.query(api.perks.lootboxCost, SC);
   expect(a.cost).toBe(LOOTBOX_COST);
-  expect(b.cost).toBe(LOOTBOX_COST);
+  expect(b.cost).toBe(LOOTBOX_COST * 2);
 });
 
 test("perkRolls are scoped per-server", async () => {
@@ -175,6 +196,228 @@ test("perkRolls are scoped per-server", async () => {
     playerId: "p",
   });
   expect(pubResult.cursor).toBe(1);
+});
+
+test("resetPerks on a communal server deletes every player's rolls on that server", async () => {
+  const t = convexTest(schema);
+  const pub = await seedServer(t, { code: "public" });
+  const alpha = await seedServer(t, { code: "alpha" });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("perkRolls", {
+      target: "cursor",
+      multiplier: 2,
+      rolledAt: 1,
+      playerId: "p1",
+      serverId: pub,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "grandma",
+      multiplier: 3,
+      rolledAt: 2,
+      playerId: "p2",
+      serverId: pub,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "farm",
+      multiplier: 4,
+      rolledAt: 3,
+      playerId: "p1",
+      serverId: alpha,
+    });
+  });
+
+  const result = await t.mutation(api.perks.resetPerks, SC);
+  expect(result.cleared).toBe(2);
+
+  const remaining = await t.run(async (ctx) =>
+    ctx.db.query("perkRolls").collect(),
+  );
+  expect(remaining).toHaveLength(1);
+  expect(remaining[0].serverId).toBe(alpha);
+});
+
+test("resetPerks in independent mode deletes only the caller's rolls", async () => {
+  const t = convexTest(schema);
+  const indep = await seedServer(t, { code: "indep", mode: "independent" });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("perkRolls", {
+      target: "cursor",
+      multiplier: 4,
+      rolledAt: 1,
+      playerId: "alice",
+      serverId: indep,
+      scopePlayerId: "alice",
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "grandma",
+      multiplier: 2,
+      rolledAt: 2,
+      playerId: "bob",
+      serverId: indep,
+      scopePlayerId: "bob",
+    });
+  });
+
+  const result = await t.mutation(api.perks.resetPerks, {
+    serverCode: "indep",
+    playerId: "alice",
+  });
+  expect(result.cleared).toBe(1);
+
+  const remaining = await t.run(async (ctx) =>
+    ctx.db.query("perkRolls").collect(),
+  );
+  expect(remaining).toHaveLength(1);
+  expect(remaining[0].playerId).toBe("bob");
+});
+
+test("resetPerks returns cleared: 0 when the player has no rolls", async () => {
+  const t = convexTest(schema);
+  await seedServer(t);
+  const result = await t.mutation(api.perks.resetPerks, SC);
+  expect(result.cleared).toBe(0);
+});
+
+test("openLootbox recomputes counter cache after adding a roll", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 5000,
+      cachedClickPower: 1,
+      cachedCps: 10,
+      serverId,
+    });
+    await ctx.db.insert("upgrades", { key: "cursor", owned: 10, serverId });
+  });
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  try {
+    await t.mutation(api.perks.openLootbox, SC);
+  } finally {
+    vi.restoreAllMocks();
+  }
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  // cursor:10 × cps:1 × perk:0.25 = 2.5
+  expect(counter?.cachedCps).toBe(2.5);
+});
+
+test("resetPerks restores counter cache to upgrade-only values", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 0,
+      cachedClickPower: 1,
+      cachedCps: 40,
+      serverId,
+    });
+    await ctx.db.insert("upgrades", { key: "cursor", owned: 10, serverId });
+    await ctx.db.insert("perkRolls", {
+      target: "cursor",
+      multiplier: 4,
+      rolledAt: 1,
+      playerId: "p1",
+      serverId,
+    });
+  });
+  await t.mutation(api.perks.resetPerks, SC);
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  // perk removed → cursor:10 × cps:1 = 10
+  expect(counter?.cachedCps).toBe(10);
+});
+
+test("independent-mode openLootbox multiplies subsequent clicks for that player", async () => {
+  const t = convexTest(schema);
+  const indep = await seedServer(t, { code: "indep", mode: "independent" });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 1000,
+      cachedClickPower: 1,
+      cachedCps: 0,
+      serverId: indep,
+      scopePlayerId: "alice",
+    });
+  });
+  vi.spyOn(Math, "random")
+    .mockReturnValueOnce(0.99)
+    .mockReturnValueOnce(0.99);
+  let rolled;
+  try {
+    rolled = await t.mutation(api.perks.openLootbox, {
+      serverCode: "indep",
+      playerId: "alice",
+    });
+  } finally {
+    vi.restoreAllMocks();
+  }
+  expect(rolled).toEqual({ target: "click", multiplier: 4 });
+  const before = await t.query(api.counter.get, {
+    serverCode: "indep",
+    playerId: "alice",
+  });
+  await t.mutation(api.counter.increment, {
+    serverCode: "indep",
+    playerId: "alice",
+  });
+  const after = await t.query(api.counter.get, {
+    serverCode: "indep",
+    playerId: "alice",
+  });
+  expect(after!.count - before!.count).toBe(4);
+});
+
+test("independent-mode perks do not bleed across player scopes", async () => {
+  const t = convexTest(schema);
+  const indep = await seedServer(t, { code: "indep", mode: "independent" });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 1000,
+      cachedClickPower: 1,
+      cachedCps: 0,
+      serverId: indep,
+      scopePlayerId: "alice",
+    });
+    await ctx.db.insert("counter", {
+      count: 0,
+      cachedClickPower: 1,
+      cachedCps: 0,
+      serverId: indep,
+      scopePlayerId: "bob",
+    });
+  });
+  vi.spyOn(Math, "random")
+    .mockReturnValueOnce(0.99)
+    .mockReturnValueOnce(0.99);
+  try {
+    await t.mutation(api.perks.openLootbox, {
+      serverCode: "indep",
+      playerId: "alice",
+    });
+  } finally {
+    vi.restoreAllMocks();
+  }
+  const bobBefore = await t.query(api.counter.get, {
+    serverCode: "indep",
+    playerId: "bob",
+  });
+  await t.mutation(api.counter.increment, {
+    serverCode: "indep",
+    playerId: "bob",
+  });
+  const bobAfter = await t.query(api.counter.get, {
+    serverCode: "indep",
+    playerId: "bob",
+  });
+  expect(bobAfter!.count - bobBefore!.count).toBe(1);
+  const bobMul = await t.query(api.perks.multipliers, {
+    serverCode: "indep",
+    playerId: "bob",
+  });
+  expect(bobMul.click).toBe(1);
 });
 
 test("independent-mode rolls are scoped per-player", async () => {

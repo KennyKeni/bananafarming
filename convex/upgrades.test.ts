@@ -148,6 +148,69 @@ test("upgrades are scoped per-server: alpha's rows don't appear in public", asyn
   expect(pubList.cursor.owned).toBe(0);
 });
 
+test("buy click upgrade updates cachedClickPower on the counter", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 1000,
+      cachedClickPower: 1,
+      cachedCps: 0,
+      serverId,
+    });
+  });
+  await t.mutation(api.upgrades.buy, { ...SC, key: "click" });
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  expect(counter?.cachedClickPower).toBe(2);
+  expect(counter?.cachedCps).toBe(0);
+});
+
+test("buy cursor upgrade updates cachedCps on the counter", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 1_000_000,
+      cachedClickPower: 1,
+      cachedCps: 0,
+      serverId,
+    });
+  });
+  await t.mutation(api.upgrades.buy, { ...SC, key: "cursor" });
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  expect(counter?.cachedCps).toBe(1);
+  expect(counter?.cachedClickPower).toBe(1);
+});
+
+test("buy respects existing perk rolls when recomputing cache", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 1_000_000,
+      cachedClickPower: 1,
+      cachedCps: 0,
+      serverId,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "cursor",
+      multiplier: 2,
+      rolledAt: 1,
+      playerId: "p",
+      serverId,
+    });
+  });
+  await t.mutation(api.upgrades.buy, { ...SC, key: "cursor" });
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  expect(counter?.cachedCps).toBe(2);
+});
+
 test("independent-mode upgrades are scoped per-player", async () => {
   const t = convexTest(schema);
   const indep = await seedServer(t, { code: "indep", mode: "independent" });

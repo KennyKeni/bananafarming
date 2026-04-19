@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 import { Cookie } from "./components/Cookie";
 import { UpgradesPanel } from "./components/Upgrades";
+import { PerksPanel } from "./components/Perks";
 import { Leaderboard } from "./components/Leaderboard";
 import { FallingBananas } from "./components/FallingBananas";
 import { SlotMachine } from "./components/Slot";
@@ -19,7 +20,7 @@ import { cn } from "./lib/cn";
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
 
-type SidePanel = "ranks" | "shop";
+type SidePanel = "ranks" | "shop" | "perks";
 
 function AppInner() {
   const playerId = usePlayerId();
@@ -37,6 +38,14 @@ function AppInner() {
 
   const needsName = me === null || (me && me.nameClaimedAt == null);
   const anyMobileOpen = mobileOpen !== null;
+
+  const PANEL_ORDER: SidePanel[] = ["ranks", "shop", "perks"];
+  const selectPanel = (target: SidePanel) =>
+    setExpandedSide((s) => {
+      if (s !== target) return target;
+      const idx = PANEL_ORDER.indexOf(s);
+      return PANEL_ORDER[(idx + 1) % PANEL_ORDER.length];
+    });
 
   const ownedByKey: Partial<Record<UpgradeKey, number>> = {};
   if (upgrades) {
@@ -90,7 +99,6 @@ function AppInner() {
             upgrades={upgrades}
             multipliers={multipliers}
             pendingOwnClicks={pendingClicks.pending}
-            pendingOwnClicksRef={pendingClicks.pendingRef}
             onBumpPending={pendingClicks.bump}
           />
         </div>
@@ -99,9 +107,7 @@ function AppInner() {
             activeCount={activeCount}
             optimisticBananas={optimisticBananas}
             desktopExpanded={expandedSide === "ranks"}
-            onDesktopToggle={() =>
-              setExpandedSide((s) => (s === "shop" ? "ranks" : "shop"))
-            }
+            onDesktopToggle={() => selectPanel("ranks")}
             mobileOpen={mobileOpen === "ranks"}
             mobileAnyOpen={anyMobileOpen}
             onMobileToggle={() =>
@@ -111,16 +117,25 @@ function AppInner() {
           <UpgradesPanel
             counter={counter}
             upgrades={upgrades}
-            multipliers={multipliers}
             optimisticBananas={optimisticBananas}
             desktopExpanded={expandedSide === "shop"}
-            onDesktopToggle={() =>
-              setExpandedSide((s) => (s === "shop" ? "ranks" : "shop"))
-            }
+            onDesktopToggle={() => selectPanel("shop")}
             mobileOpen={mobileOpen === "shop"}
             mobileAnyOpen={anyMobileOpen}
             onMobileToggle={() =>
               setMobileOpen((s) => (s === "shop" ? null : "shop"))
+            }
+          />
+          <PerksPanel
+            counter={counter}
+            multipliers={multipliers}
+            optimisticBananas={optimisticBananas}
+            desktopExpanded={expandedSide === "perks"}
+            onDesktopToggle={() => selectPanel("perks")}
+            mobileOpen={mobileOpen === "perks"}
+            mobileAnyOpen={anyMobileOpen}
+            onMobileToggle={() =>
+              setMobileOpen((s) => (s === "perks" ? null : "perks"))
             }
           />
         </div>

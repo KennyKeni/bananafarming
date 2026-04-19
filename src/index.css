@@ -91,7 +91,8 @@ body {
 
 @media (max-width: 767.98px) {
   .upgrades-panel,
-  .leaderboard-panel {
+  .leaderboard-panel,
+  .perks-panel {
     position: fixed;
     left: 0;
     right: 0;
@@ -104,7 +105,8 @@ body {
     z-index: 9;
   }
   .upgrades-panel.open,
-  .leaderboard-panel.open {
+  .leaderboard-panel.open,
+  .perks-panel.open {
     transform: translateY(0);
   }
   .panel-close {
@@ -133,14 +135,16 @@ body {
     outline: 2px solid var(--color-accent);
   }
   .upgrades-panel .panel-header,
-  .leaderboard-panel .panel-header {
+  .leaderboard-panel .panel-header,
+  .perks-panel .panel-header {
     padding-right: 2.25rem;
   }
 }
 
 @media (min-width: 768px) {
   .upgrades-panel,
-  .leaderboard-panel {
+  .leaderboard-panel,
+  .perks-panel {
     transition: padding 280ms ease, background 200ms ease,
       border-color 200ms ease;
   }

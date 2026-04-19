@@ -9,15 +9,25 @@ type Props = {
   cost: number;
   disabled: boolean;
   onClick: () => void;
+  testId?: string;
+  summary?: string;
 };
 
-export function LootboxRow({ emoji, name, cost, disabled, onClick }: Props) {
+export function LootboxRow({
+  emoji,
+  name,
+  cost,
+  disabled,
+  onClick,
+  testId = "special-row-lootbox",
+  summary = "random 0.25×–4× to one tier",
+}: Props) {
   return (
     <li>
       <button
         type="button"
         className={ROW_BASE}
-        data-testid="special-row-lootbox"
+        data-testid={testId}
         disabled={disabled}
         onClick={onClick}
       >
@@ -27,8 +37,10 @@ export function LootboxRow({ emoji, name, cost, disabled, onClick }: Props) {
         <span className="flex min-w-0 flex-col gap-[0.15rem]">
           <span className="font-bold text-accent">{name}</span>
           <span className="flex gap-3 text-[0.9rem] text-muted tabular-nums">
-            <span className="before:content-['🍌_']">{formatNumber(cost)}</span>
-            <span>random 0.25×–4× to one tier</span>
+            <span className="whitespace-nowrap before:content-['🍌_']">
+              {formatNumber(cost)}
+            </span>
+            <span>{summary}</span>
           </span>
         </span>
       </button>

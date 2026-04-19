@@ -15,19 +15,15 @@ import { Popup } from "./Popup";
 import { useClickPopups } from "./useClickPopups";
 
 const PULSE_DURATION_MS = 180;
-
-function randomRemoteColor(): string {
-  const hue = Math.floor(Math.random() * 360);
-  return `hsl(${hue}, 85%, 68%)`;
-}
+const BATCH_WINDOW_MS = 150;
+const MAX_BATCH_CLICKS = 50;
 
 type Props = {
   counter: { count: number } | null | undefined;
   upgrades: Record<string, { owned: number; cost: number }> | undefined;
   multipliers: Record<PerkTarget, number> | undefined;
   pendingOwnClicks: number;
-  pendingOwnClicksRef: React.MutableRefObject<number>;
-  onBumpPending: (delta: 1 | -1) => void;
+  onBumpPending: (delta: number) => void;
 };
 
 export function Cookie({
@@ -35,7 +31,6 @@ export function Cookie({
   upgrades,
   multipliers,
   pendingOwnClicks,
-  pendingOwnClicksRef,
   onBumpPending,
 }: Props) {
   const playerId = usePlayerId();
@@ -45,6 +40,8 @@ export function Cookie({
   const { popups, spawn } = useClickPopups();
   const [pulsing, setPulsing] = useState(false);
   const prevCountRef = useRef<number | null>(null);
+  const bufferRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const serverCount = counter?.count ?? 0;
   const ready = counter !== undefined;
@@ -77,29 +74,44 @@ export function Cookie({
       const t = setTimeout(() => setPulsing(false), PULSE_DURATION_MS);
       return () => clearTimeout(t);
     }
-    if (clickPower > 0 && delta === clickPower) {
-      if (pendingOwnClicksRef.current > 0) {
-        onBumpPending(-1);
-        return;
-      }
-      const angle = Math.random() * Math.PI * 2;
-      const radius = 30 + Math.random() * 60;
-      spawn(
-        `+${formatNumber(clickPower)}`,
-        Math.cos(angle) * radius,
-        Math.sin(angle) * radius,
-        randomRemoteColor(),
-      );
-    }
-  }, [serverCount, cps, clickPower, ready, spawn, onBumpPending, pendingOwnClicksRef]);
+  }, [serverCount, cps, ready, spawn]);
 
   useEffect(() => {
     void ensurePlayer({ playerId, serverCode });
   }, [ensurePlayer, playerId, serverCode]);
 
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, []);
+
+  const flushBatch = () => {
+    timerRef.current = null;
+    const n = bufferRef.current;
+    if (n === 0) return;
+    bufferRef.current = 0;
+    const toSend = Math.min(n, MAX_BATCH_CLICKS);
+    const overflow = n - toSend;
+    if (overflow > 0) {
+      bufferRef.current = overflow;
+      timerRef.current = setTimeout(flushBatch, BATCH_WINDOW_MS);
+    }
+    const result = increment({ playerId, serverCode, count: toSend });
+    if (result instanceof Promise) {
+      result.finally(() => onBumpPending(-toSend));
+    }
+  };
+
   const handleClick = () => {
     onBumpPending(1);
-    void increment({ playerId, serverCode });
+    bufferRef.current += 1;
+    if (timerRef.current === null) {
+      timerRef.current = setTimeout(flushBatch, BATCH_WINDOW_MS);
+    }
     const angle = Math.random() * Math.PI * 2;
     const radius = 30 + Math.random() * 60;
     spawn(

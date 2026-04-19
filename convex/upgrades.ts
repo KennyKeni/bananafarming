@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { UPGRADES, costAt, getUpgrade } from "./upgrades/config";
 import { resolveServerScope } from "./servers/scope";
+import { recomputeAndPatchCache } from "./counterCache";
 
 export const list = query({
   args: { serverCode: v.string(), playerId: v.string() },
@@ -77,6 +78,15 @@ export const buy = mutation({
         serverId: scope.serverId,
         scopePlayerId: scope.scopePlayerId,
       });
+    }
+    const refreshed = await ctx.db.get(counter._id);
+    if (refreshed) {
+      await recomputeAndPatchCache(
+        ctx,
+        refreshed,
+        scope.serverId,
+        scope.scopePlayerId,
+      );
     }
   },
 });

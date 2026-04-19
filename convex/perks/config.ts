@@ -4,6 +4,12 @@ export type PerkTarget = UpgradeKey | "click";
 
 export const LOOTBOX_COST = 500;
 
+export const LOOTBOX_COST_MULTIPLIER = 2;
+
+export function lootboxCostAt(openedCount: number): number {
+  return LOOTBOX_COST * LOOTBOX_COST_MULTIPLIER ** openedCount;
+}
+
 export const TARGETS: readonly PerkTarget[] = [
   "cursor",
   "grandma",
@@ -23,7 +29,8 @@ export const TARGET_EMOJIS: Record<PerkTarget, string> = {
 
 // Reciprocal-paired around 1.0: geometric mean = 1, symmetric in log-space.
 // Clean decimal values only so the reel never shows ugly rounding like 0.33×.
-export const MULTIPLIERS: readonly number[] = [0.25, 0.5, 1, 2, 4];
+// 1× is excluded so every lootbox roll changes something.
+export const MULTIPLIERS: readonly number[] = [0.25, 0.5, 2, 4];
 
 export type LootboxRoll = {
   target: PerkTarget;

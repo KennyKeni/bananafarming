@@ -80,16 +80,17 @@ export async function attributeClick(
     playerId: string;
     serverId: Id<"servers">;
     gain: number;
+    clicks?: number;
     now?: number;
   },
 ): Promise<void> {
   const now = args.now ?? Date.now();
+  const clicks = args.clicks ?? 1;
   const profile = await ensureProfile(ctx, args.playerId, args.serverId, now);
   await ctx.db.patch(profile._id, {
     clickBananas: profile.clickBananas + args.gain,
-    clickCount: profile.clickCount + 1,
+    clickCount: profile.clickCount + clicks,
     lastClickAt: now,
-    lastSeenAt: now,
   });
 }
 
