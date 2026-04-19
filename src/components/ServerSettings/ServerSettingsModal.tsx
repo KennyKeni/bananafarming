@@ -127,7 +127,10 @@ export function ServerSettingsModal({ onClose }: Props) {
                 currentCode={server.code}
                 currentName={server.name}
                 currentMode={server.mode}
-                memberCount={server.memberCount}
+                memberCount={
+                  actions.myMemberships?.find((m) => m.code === server.code)
+                    ?.memberCount
+                }
                 hasPassword={server.hasPassword}
                 onLeave={handleLeave}
                 canLeave={currentCode !== "public"}

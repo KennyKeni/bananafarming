@@ -205,7 +205,7 @@ describe("servers.join", () => {
 });
 
 describe("servers.getByCode", () => {
-  test("returns server info with memberCount and hasPassword", async () => {
+  test("returns server info (name, hasPassword, mode) without reading profiles", async () => {
     const t = convexTest(schema);
     await t.mutation(api.servers.create, {
       playerId: "creator",
@@ -223,8 +223,8 @@ describe("servers.getByCode", () => {
     const result = await t.query(api.servers.getByCode, { code: "vault" });
     expect(result?.name).toBe("Vault");
     expect(result?.hasPassword).toBe(true);
-    expect(result?.memberCount).toBe(2);
     expect(result?.mode).toBe("communal");
+    expect(result).not.toHaveProperty("memberCount");
   });
 
   test("returns null for unknown server", async () => {

@@ -4,7 +4,7 @@ type Props = {
   currentCode: string;
   currentName: string;
   currentMode: "communal" | "independent";
-  memberCount: number;
+  memberCount: number | undefined;
   hasPassword: boolean;
   onLeave: () => void;
   canLeave: boolean;
@@ -56,7 +56,7 @@ export function CurrentServerTab({
         </div>
         <div>
           <div className="text-[0.8rem] uppercase tracking-wide text-muted">Members</div>
-          <div className="text-base text-fg">{memberCount}</div>
+          <div className="text-base text-fg">{memberCount ?? "—"}</div>
         </div>
         <div>
           <div className="text-[0.8rem] uppercase tracking-wide text-muted">Access</div>

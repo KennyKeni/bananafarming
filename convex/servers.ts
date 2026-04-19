@@ -136,18 +136,25 @@ export const join = mutation({
   },
 });
 
-function toPublicSummary(server: Doc<"servers">, memberCount: number) {
+function toServerSummary(server: Doc<"servers">) {
   return {
     code: server.code,
     name: server.name,
     mode: server.mode,
     isPublic: server.isPublic,
     hasPassword: !!server.passwordHash,
-    memberCount,
     createdAt: server.createdAt,
   };
 }
 
+function toPublicSummary(server: Doc<"servers">, memberCount: number) {
+  return { ...toServerSummary(server), memberCount };
+}
+
+// Does NOT include memberCount — this query is subscribed by every client via
+// ServerContext, and reading playerServerProfiles would re-fire it on every
+// click/heartbeat globally. Callers that need memberCount use listPublic or
+// myMemberships, which are modal-only subscriptions.
 export const getByCode = query({
   args: { code: v.string() },
   handler: async (ctx, { code }) => {
@@ -156,8 +163,7 @@ export const getByCode = query({
       .withIndex("by_code", (q) => q.eq("code", code))
       .first();
     if (!server) return null;
-    const memberCount = await countMembers(ctx, server._id);
-    return toPublicSummary(server, memberCount);
+    return toServerSummary(server);
   },
 });
 

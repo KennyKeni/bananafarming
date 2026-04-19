@@ -9,7 +9,6 @@ export type ServerInfo = {
   mode: "communal" | "independent";
   isPublic: boolean;
   hasPassword: boolean;
-  memberCount: number;
 };
 
 export type ServerContextValue = {
