@@ -2,6 +2,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { totalClickPower, totalCps, type UpgradeKey } from "./upgrades/config";
 import {
+  CRIT_CHANCE_BASE,
+  CRIT_MULT_BASE,
   effectiveCritChance,
   effectiveCritMultiplier,
   effectiveMultipliers,
@@ -65,8 +67,8 @@ export async function ensureCounterCache(
     return {
       cachedClickPower: counter.cachedClickPower,
       cachedCps: counter.cachedCps,
-      cachedCritChance: counter.cachedCritChance ?? 0,
-      cachedCritMultiplier: counter.cachedCritMultiplier ?? 0,
+      cachedCritChance: counter.cachedCritChance ?? CRIT_CHANCE_BASE,
+      cachedCritMultiplier: counter.cachedCritMultiplier ?? CRIT_MULT_BASE,
     };
   }
   return await recomputeAndPatchCache(ctx, counter, serverId, scopePlayerId);
