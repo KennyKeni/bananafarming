@@ -102,7 +102,37 @@ export function Cookie({
     }
     const result = increment({ playerId, serverCode, count: toSend });
     if (result instanceof Promise) {
-      result.finally(() => onBumpPending(-toSend));
+      result.then(
+        (res) => {
+          onBumpPending(-toSend);
+          if (
+            res &&
+            typeof res === "object" &&
+            "crits" in res &&
+            typeof (res as { crits: unknown }).crits === "number" &&
+            (res as { crits: number }).crits > 0
+          ) {
+            const { crits, critGain } = res as {
+              crits: number;
+              critGain: number;
+            };
+            for (let i = 0; i < crits; i++) {
+              const angle = Math.random() * Math.PI * 2;
+              const radius = 40 + Math.random() * 70;
+              spawn(
+                `CRIT +${formatNumber(critGain)}`,
+                Math.cos(angle) * radius,
+                Math.sin(angle) * radius,
+                undefined,
+                "crit",
+              );
+            }
+          }
+        },
+        () => {
+          onBumpPending(-toSend);
+        },
+      );
     }
   };
 
@@ -150,7 +180,14 @@ export function Cookie({
           onKeyDown={handleKeyDown}
         />
         {popups.map((p) => (
-          <Popup key={p.id} x={p.x} y={p.y} label={p.label} color={p.color} />
+          <Popup
+            key={p.id}
+            x={p.x}
+            y={p.y}
+            label={p.label}
+            color={p.color}
+            variant={p.variant}
+          />
         ))}
       </div>
     </div>

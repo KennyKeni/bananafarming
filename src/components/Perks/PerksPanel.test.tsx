@@ -4,10 +4,14 @@ import { describe, expect, test, vi, beforeEach } from "vitest";
 
 const mockUseQuery = vi.fn<(name: unknown) => unknown>();
 const mockOpenLootbox = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockOpenCritbox = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockResetPerks = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockResetCrits = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockUseMutation = vi.fn<(name: unknown) => unknown>((name) => {
   if (name === "perks.openLootbox") return mockOpenLootbox;
+  if (name === "perks.openCritbox") return mockOpenCritbox;
   if (name === "perks.resetPerks") return mockResetPerks;
+  if (name === "perks.resetCrits") return mockResetCrits;
   return vi.fn();
 });
 
@@ -23,6 +27,11 @@ vi.mock("../../../convex/_generated/api", () => ({
       lootboxCost: "perks.lootboxCost",
       openLootbox: "perks.openLootbox",
       resetPerks: "perks.resetPerks",
+      critboxCost: "perks.critboxCost",
+      openCritbox: "perks.openCritbox",
+      resetCrits: "perks.resetCrits",
+      critChance: "perks.critChance",
+      critMultiplier: "perks.critMultiplier",
     },
   },
 }));
@@ -41,6 +50,9 @@ type RenderOpts = {
   count?: number | null;
   multipliers?: Record<string, number>;
   lootboxCost?: { cost: number };
+  critboxCost?: { cost: number };
+  critChance?: number;
+  critMultiplier?: number;
   pendingQueries?: boolean;
 };
 
@@ -49,6 +61,9 @@ type PanelProps = React.ComponentProps<typeof PerksPanel>;
 function renderPanel(opts: RenderOpts = {}, extraProps: Partial<PanelProps> = {}) {
   mockUseQuery.mockImplementation((name) => {
     if (name === "perks.lootboxCost") return opts.lootboxCost ?? { cost: 500 };
+    if (name === "perks.critboxCost") return opts.critboxCost ?? { cost: 200 };
+    if (name === "perks.critChance") return opts.critChance ?? 0;
+    if (name === "perks.critMultiplier") return opts.critMultiplier ?? 0;
     return undefined;
   });
 
@@ -80,11 +95,15 @@ describe("PerksPanel", () => {
     window.localStorage.setItem("banana-farm:playerId", "test-player");
     mockUseQuery.mockReset();
     mockOpenLootbox.mockReset();
+    mockOpenCritbox.mockReset();
     mockResetPerks.mockReset();
+    mockResetCrits.mockReset();
     mockUseMutation.mockClear();
     mockUseMutation.mockImplementation((name) => {
       if (name === "perks.openLootbox") return mockOpenLootbox;
+      if (name === "perks.openCritbox") return mockOpenCritbox;
       if (name === "perks.resetPerks") return mockResetPerks;
+      if (name === "perks.resetCrits") return mockResetCrits;
       return vi.fn();
     });
   });
@@ -212,5 +231,58 @@ describe("PerksPanel", () => {
   test("lootbox row becomes affordable with optimisticBananas", () => {
     renderPanel({ count: 400 }, { optimisticBananas: 200 });
     expect(screen.getByTestId("special-row-lootbox")).toBeEnabled();
+  });
+
+  test("renders the critbox row with cost from critboxCost query", () => {
+    renderPanel({ count: 1000, critboxCost: { cost: 220 } });
+    const row = screen.getByTestId("special-row-critbox");
+    expect(row).toBeInTheDocument();
+    expect(within(row).getByText("220")).toBeInTheDocument();
+  });
+
+  test("critbox row is disabled when count is below the cost", () => {
+    renderPanel({ count: 50, critboxCost: { cost: 200 } });
+    expect(screen.getByTestId("special-row-critbox")).toBeDisabled();
+  });
+
+  test("clicking the critbox row calls openCritbox with playerId and serverCode", async () => {
+    mockOpenCritbox.mockResolvedValue({ chance: 0.01, mult: 1 });
+    const user = userEvent.setup();
+    renderPanel({ count: 1000 });
+    await user.click(screen.getByTestId("special-row-critbox"));
+    expect(mockOpenCritbox).toHaveBeenCalledWith({
+      playerId: "test-player",
+      serverCode: "public",
+    });
+  });
+
+  test("renders a reset-crits row at 0 cost", () => {
+    renderPanel({ count: 0 });
+    const row = screen.getByTestId("special-row-reset-crits");
+    expect(row).toBeInTheDocument();
+    expect(within(row).getByText(/0/)).toBeInTheDocument();
+  });
+
+  test("clicking reset-crits calls resetCrits mutation", async () => {
+    mockResetCrits.mockResolvedValue({ cleared: 2 });
+    const user = userEvent.setup();
+    renderPanel({ count: 0 });
+    await user.click(screen.getByTestId("special-row-reset-crits"));
+    expect(mockResetCrits).toHaveBeenCalledWith({
+      playerId: "test-player",
+      serverCode: "public",
+    });
+  });
+
+  test("crit stat readout shows chance as a percentage and multiplier", () => {
+    renderPanel({ count: 0, critChance: 0.04, critMultiplier: 3 });
+    const readout = screen.getByTestId("crit-stat");
+    expect(readout).toHaveTextContent(/4%/);
+    expect(readout).toHaveTextContent(/3/);
+  });
+
+  test("crit stat readout is hidden when chance and multiplier are both 0", () => {
+    renderPanel({ count: 0, critChance: 0, critMultiplier: 0 });
+    expect(screen.queryByTestId("crit-stat")).not.toBeInTheDocument();
   });
 });

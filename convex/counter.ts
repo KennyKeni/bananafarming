@@ -50,7 +50,9 @@ export const increment = mutation({
       scope.scopePlayerId,
     );
 
-    let gain: number;
+    let clickPower: number;
+    let critChance: number;
+    let critMultiplier: number;
     if (existing) {
       const cache = await ensureCounterCache(
         ctx,
@@ -58,19 +60,43 @@ export const increment = mutation({
         scope.serverId,
         scope.scopePlayerId,
       );
-      gain = cache.cachedClickPower * clicks;
-      await ctx.db.patch(existing._id, { count: existing.count + gain });
+      clickPower = cache.cachedClickPower;
+      critChance = cache.cachedCritChance;
+      critMultiplier = cache.cachedCritMultiplier;
     } else {
       const cache = await computeCounterCache(
         ctx,
         scope.serverId,
         scope.scopePlayerId,
       );
-      gain = cache.cachedClickPower * clicks;
+      clickPower = cache.cachedClickPower;
+      critChance = cache.cachedCritChance;
+      critMultiplier = cache.cachedCritMultiplier;
+    }
+
+    let crits = 0;
+    if (critChance > 0) {
+      for (let i = 0; i < clicks; i++) {
+        if (Math.random() < critChance) crits++;
+      }
+    }
+    const critGain = clickPower * critMultiplier;
+    const added = (clicks - crits) * clickPower + crits * critGain;
+
+    if (existing) {
+      await ctx.db.patch(existing._id, { count: existing.count + added });
+    } else {
+      const cache = await computeCounterCache(
+        ctx,
+        scope.serverId,
+        scope.scopePlayerId,
+      );
       await ctx.db.insert("counter", {
-        count: gain,
+        count: added,
         cachedClickPower: cache.cachedClickPower,
         cachedCps: cache.cachedCps,
+        cachedCritChance: cache.cachedCritChance,
+        cachedCritMultiplier: cache.cachedCritMultiplier,
         serverId: scope.serverId,
         scopePlayerId: scope.scopePlayerId,
       });
@@ -79,10 +105,12 @@ export const increment = mutation({
     await attributeClick(ctx, {
       playerId: args.playerId,
       serverId: scope.serverId,
-      gain,
+      gain: added,
       clicks,
       now,
     });
+
+    return { added, crits, critGain };
   },
 });
 
@@ -100,6 +128,8 @@ export const reset = mutation({
         count: 0,
         cachedClickPower: 1,
         cachedCps: 0,
+        cachedCritChance: 0,
+        cachedCritMultiplier: 0,
       });
     }
     const upgrades = await ctx.db

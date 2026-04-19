@@ -1,11 +1,19 @@
 import { expect, test } from "vitest";
 import {
+  CRITBOX_COST,
+  CRITBOX_COST_MULTIPLIER,
+  CRIT_CHANCE_DELTA,
+  CRIT_MULT_DELTA,
   LOOTBOX_COST,
   MULTIPLIERS,
   TARGETS,
   TARGET_EMOJIS,
+  critboxCostAt,
+  effectiveCritChance,
+  effectiveCritMultiplier,
   effectiveMultipliers,
   lootboxCostAt,
+  pickCritboxRoll,
   pickLootboxRoll,
 } from "./config";
 
@@ -151,4 +159,116 @@ test("effectiveMultipliers leaves in-range compounded values unclamped", () => {
     { target: "mine", multiplier: 2 },
   ]);
   expect(em.mine).toBe(4);
+});
+
+test("effectiveMultipliers ignores crit and critmult rolls", () => {
+  const em = effectiveMultipliers([
+    { target: "crit", multiplier: 0.01 },
+    { target: "critmult", multiplier: 1 },
+    { target: "cursor", multiplier: 2 },
+  ]);
+  expect(em.cursor).toBe(2);
+  for (const t of TARGETS) {
+    if (t !== "cursor") expect(em[t]).toBe(1);
+  }
+});
+
+test("CRITBOX_COST is a positive integer base", () => {
+  expect(CRITBOX_COST).toBeGreaterThan(0);
+  expect(Number.isInteger(CRITBOX_COST)).toBe(true);
+});
+
+test("CRITBOX_COST_MULTIPLIER is 1.1", () => {
+  expect(CRITBOX_COST_MULTIPLIER).toBe(1.1);
+});
+
+test("CRIT_CHANCE_DELTA is 0.01 and CRIT_MULT_DELTA is 1", () => {
+  expect(CRIT_CHANCE_DELTA).toBe(0.01);
+  expect(CRIT_MULT_DELTA).toBe(1);
+});
+
+test("critboxCostAt scales by 1.1^n from base", () => {
+  expect(critboxCostAt(0)).toBe(CRITBOX_COST);
+  expect(critboxCostAt(1)).toBeCloseTo(CRITBOX_COST * 1.1, 6);
+  expect(critboxCostAt(3)).toBeCloseTo(CRITBOX_COST * 1.1 ** 3, 6);
+});
+
+test("pickCritboxRoll returns ±CRIT_CHANCE_DELTA chance and ±CRIT_MULT_DELTA mult", () => {
+  const neg = pickCritboxRoll(0, 0);
+  expect(neg.chance).toBe(-CRIT_CHANCE_DELTA);
+  expect(neg.mult).toBe(-CRIT_MULT_DELTA);
+  const pos = pickCritboxRoll(0.99, 0.99);
+  expect(pos.chance).toBe(CRIT_CHANCE_DELTA);
+  expect(pos.mult).toBe(CRIT_MULT_DELTA);
+});
+
+test("pickCritboxRoll is deterministic for the same rng inputs", () => {
+  expect(pickCritboxRoll(0.3, 0.7)).toEqual(pickCritboxRoll(0.3, 0.7));
+});
+
+test("pickCritboxRoll splits chance at 0.5 boundary", () => {
+  expect(pickCritboxRoll(0.49, 0).chance).toBe(-CRIT_CHANCE_DELTA);
+  expect(pickCritboxRoll(0.5, 0).chance).toBe(CRIT_CHANCE_DELTA);
+});
+
+test("effectiveCritChance returns 0 when no rolls", () => {
+  expect(effectiveCritChance([])).toBe(0);
+});
+
+test("effectiveCritChance sums only target='crit' rolls", () => {
+  const v = effectiveCritChance([
+    { target: "crit", multiplier: 0.01 },
+    { target: "crit", multiplier: 0.01 },
+    { target: "critmult", multiplier: 5 },
+    { target: "cursor", multiplier: 10 },
+  ]);
+  expect(v).toBeCloseTo(0.02, 10);
+});
+
+test("effectiveCritChance clamps at 0 (no negative chance)", () => {
+  const v = effectiveCritChance([
+    { target: "crit", multiplier: -0.01 },
+    { target: "crit", multiplier: -0.01 },
+  ]);
+  expect(v).toBe(0);
+});
+
+test("effectiveCritChance clamps at 1 (no over 100%)", () => {
+  const rolls = Array.from({ length: 200 }, () => ({
+    target: "crit",
+    multiplier: 0.01,
+  }));
+  expect(effectiveCritChance(rolls)).toBe(1);
+});
+
+test("effectiveCritMultiplier returns 0 when no rolls", () => {
+  expect(effectiveCritMultiplier([])).toBe(0);
+});
+
+test("effectiveCritMultiplier sums only target='critmult' rolls", () => {
+  const v = effectiveCritMultiplier([
+    { target: "critmult", multiplier: 1 },
+    { target: "critmult", multiplier: 1 },
+    { target: "critmult", multiplier: -1 },
+    { target: "crit", multiplier: 0.01 },
+    { target: "farm", multiplier: 4 },
+  ]);
+  expect(v).toBe(1);
+});
+
+test("effectiveCritMultiplier floors at 0 (no negative multiplier)", () => {
+  const v = effectiveCritMultiplier([
+    { target: "critmult", multiplier: -1 },
+    { target: "critmult", multiplier: -1 },
+    { target: "critmult", multiplier: -1 },
+  ]);
+  expect(v).toBe(0);
+});
+
+test("effectiveCritMultiplier has no upper clamp", () => {
+  const rolls = Array.from({ length: 25 }, () => ({
+    target: "critmult",
+    multiplier: 1,
+  }));
+  expect(effectiveCritMultiplier(rolls)).toBe(25);
 });

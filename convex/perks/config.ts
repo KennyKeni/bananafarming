@@ -73,3 +73,50 @@ export function effectiveMultipliers(
   }
   return result;
 }
+
+export const CRITBOX_COST = 200;
+export const CRITBOX_COST_MULTIPLIER = 1.1;
+export const CRIT_CHANCE_DELTA = 0.01;
+export const CRIT_MULT_DELTA = 1;
+
+export const CRIT_TARGET = "crit";
+export const CRITMULT_TARGET = "critmult";
+
+export function critboxCostAt(openedCount: number): number {
+  return CRITBOX_COST * CRITBOX_COST_MULTIPLIER ** openedCount;
+}
+
+export type CritboxRoll = {
+  chance: number;
+  mult: number;
+};
+
+export function pickCritboxRoll(
+  rngChance: number,
+  rngMult: number,
+): CritboxRoll {
+  return {
+    chance: rngChance < 0.5 ? -CRIT_CHANCE_DELTA : CRIT_CHANCE_DELTA,
+    mult: rngMult < 0.5 ? -CRIT_MULT_DELTA : CRIT_MULT_DELTA,
+  };
+}
+
+export function effectiveCritChance(
+  rolls: ReadonlyArray<{ target: string; multiplier: number }>,
+): number {
+  let sum = 0;
+  for (const r of rolls) {
+    if (r.target === CRIT_TARGET) sum += r.multiplier;
+  }
+  return Math.min(1, Math.max(0, sum));
+}
+
+export function effectiveCritMultiplier(
+  rolls: ReadonlyArray<{ target: string; multiplier: number }>,
+): number {
+  let sum = 0;
+  for (const r of rolls) {
+    if (r.target === CRITMULT_TARGET) sum += r.multiplier;
+  }
+  return Math.max(0, sum);
+}

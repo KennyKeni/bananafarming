@@ -247,6 +247,32 @@ body {
   }
 }
 
+.popup--crit {
+  color: #ffd85a;
+  background: linear-gradient(180deg, #fff1a8 0%, #ffb740 60%, #d98500 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  letter-spacing: 0.04em;
+  filter: drop-shadow(0 0 6px rgba(255, 200, 60, 0.7));
+  animation:
+    popup-float 1s ease-out forwards,
+    popup-crit-shake 0.35s ease-in-out 0s 2;
+}
+
+@keyframes popup-crit-shake {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  25% {
+    rotate: -4deg;
+  }
+  75% {
+    rotate: 4deg;
+  }
+}
+
 @keyframes slot-fade {
   from {
     opacity: 0;

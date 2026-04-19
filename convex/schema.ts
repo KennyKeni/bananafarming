@@ -33,6 +33,8 @@ export default defineSchema({
     count: v.number(),
     cachedClickPower: v.optional(v.number()),
     cachedCps: v.optional(v.number()),
+    cachedCritChance: v.optional(v.number()),
+    cachedCritMultiplier: v.optional(v.number()),
     serverId: v.optional(v.id("servers")),
     scopePlayerId: v.optional(v.string()),
   }).index("by_server_and_scope", ["serverId", "scopePlayerId"]),

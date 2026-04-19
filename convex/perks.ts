@@ -1,9 +1,15 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import {
+  CRIT_TARGET,
+  CRITMULT_TARGET,
   TARGETS,
+  critboxCostAt,
+  effectiveCritChance,
+  effectiveCritMultiplier,
   effectiveMultipliers,
   lootboxCostAt,
+  pickCritboxRoll,
   pickLootboxRoll,
   type PerkTarget,
 } from "./perks/config";
@@ -24,7 +30,29 @@ async function countPlayerRolls(
       q.eq("serverId", serverId).eq("scopePlayerId", scopePlayerId),
     )
     .collect();
-  return rows.filter((r) => r.playerId === playerId).length;
+  return rows.filter(
+    (r) =>
+      r.playerId === playerId &&
+      r.target !== CRIT_TARGET &&
+      r.target !== CRITMULT_TARGET,
+  ).length;
+}
+
+async function countPlayerCritOpens(
+  ctx: QueryCtx | MutationCtx,
+  serverId: Id<"servers">,
+  scopePlayerId: string | undefined,
+  playerId: string,
+): Promise<number> {
+  const rows = await ctx.db
+    .query("perkRolls")
+    .withIndex("by_server_and_scope", (q) =>
+      q.eq("serverId", serverId).eq("scopePlayerId", scopePlayerId),
+    )
+    .collect();
+  return rows.filter(
+    (r) => r.playerId === playerId && r.target === CRIT_TARGET,
+  ).length;
 }
 
 export const multipliers = query({
@@ -172,10 +200,13 @@ export const resetPerks = mutation({
           .eq("scopePlayerId", scope.scopePlayerId),
       )
       .collect();
-    for (const r of rows) {
+    const multiplierRows = rows.filter(
+      (r) => r.target !== CRIT_TARGET && r.target !== CRITMULT_TARGET,
+    );
+    for (const r of multiplierRows) {
       await ctx.db.delete(r._id);
     }
-    if (rows.length > 0) {
+    if (multiplierRows.length > 0) {
       const counter = await ctx.db
         .query("counter")
         .withIndex("by_server_and_scope", (q) =>
@@ -193,7 +224,162 @@ export const resetPerks = mutation({
         );
       }
     }
-    return { cleared: rows.length };
+    return { cleared: multiplierRows.length };
+  },
+});
+
+export const critboxCost = query({
+  args: { serverCode: v.string(), playerId: v.string() },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const opened = await countPlayerCritOpens(
+      ctx,
+      scope.serverId,
+      scope.scopePlayerId,
+      args.playerId,
+    );
+    return { cost: critboxCostAt(opened) };
+  },
+});
+
+export const critChance = query({
+  args: { serverCode: v.string(), playerId: v.string() },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const rows = await ctx.db
+      .query("perkRolls")
+      .withIndex("by_server_and_scope", (q) =>
+        q
+          .eq("serverId", scope.serverId)
+          .eq("scopePlayerId", scope.scopePlayerId),
+      )
+      .collect();
+    return effectiveCritChance(rows);
+  },
+});
+
+export const critMultiplier = query({
+  args: { serverCode: v.string(), playerId: v.string() },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const rows = await ctx.db
+      .query("perkRolls")
+      .withIndex("by_server_and_scope", (q) =>
+        q
+          .eq("serverId", scope.serverId)
+          .eq("scopePlayerId", scope.scopePlayerId),
+      )
+      .collect();
+    return effectiveCritMultiplier(rows);
+  },
+});
+
+export const openCritbox = mutation({
+  args: { serverCode: v.string(), playerId: v.string() },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const counter = await ctx.db
+      .query("counter")
+      .withIndex("by_server_and_scope", (q) =>
+        q
+          .eq("serverId", scope.serverId)
+          .eq("scopePlayerId", scope.scopePlayerId),
+      )
+      .first();
+    const opened = await countPlayerCritOpens(
+      ctx,
+      scope.serverId,
+      scope.scopePlayerId,
+      args.playerId,
+    );
+    const cost = critboxCostAt(opened);
+    if (!counter) {
+      throw new ConvexError({
+        code: "insufficient_funds",
+        cost,
+        have: 0,
+      });
+    }
+    if (counter.count < cost) {
+      throw new ConvexError({
+        code: "insufficient_funds",
+        cost,
+        have: counter.count,
+      });
+    }
+
+    await ctx.db.patch(counter._id, { count: counter.count - cost });
+
+    const rolled = pickCritboxRoll(Math.random(), Math.random());
+    const now = Date.now();
+    await ctx.db.insert("perkRolls", {
+      target: CRIT_TARGET,
+      multiplier: rolled.chance,
+      rolledAt: now,
+      playerId: args.playerId,
+      serverId: scope.serverId,
+      scopePlayerId: scope.scopePlayerId,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: CRITMULT_TARGET,
+      multiplier: rolled.mult,
+      rolledAt: now,
+      playerId: args.playerId,
+      serverId: scope.serverId,
+      scopePlayerId: scope.scopePlayerId,
+    });
+
+    const refreshed = await ctx.db.get(counter._id);
+    if (refreshed) {
+      await recomputeAndPatchCache(
+        ctx,
+        refreshed,
+        scope.serverId,
+        scope.scopePlayerId,
+      );
+    }
+
+    return rolled;
+  },
+});
+
+export const resetCrits = mutation({
+  args: { serverCode: v.string(), playerId: v.string() },
+  handler: async (ctx, args) => {
+    const scope = await resolveServerScope(ctx, args);
+    const rows = await ctx.db
+      .query("perkRolls")
+      .withIndex("by_server_and_scope", (q) =>
+        q
+          .eq("serverId", scope.serverId)
+          .eq("scopePlayerId", scope.scopePlayerId),
+      )
+      .collect();
+    const critRows = rows.filter(
+      (r) => r.target === CRIT_TARGET || r.target === CRITMULT_TARGET,
+    );
+    for (const r of critRows) {
+      await ctx.db.delete(r._id);
+    }
+    if (critRows.length > 0) {
+      const counter = await ctx.db
+        .query("counter")
+        .withIndex("by_server_and_scope", (q) =>
+          q
+            .eq("serverId", scope.serverId)
+            .eq("scopePlayerId", scope.scopePlayerId),
+        )
+        .first();
+      if (counter) {
+        await recomputeAndPatchCache(
+          ctx,
+          counter,
+          scope.serverId,
+          scope.scopePlayerId,
+        );
+      }
+    }
+    return { cleared: critRows.length };
   },
 });
 

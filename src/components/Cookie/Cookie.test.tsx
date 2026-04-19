@@ -433,4 +433,108 @@ describe("Cookie", () => {
       vi.useRealTimers();
     }
   });
+
+  test("spawns a CRIT popup when the mutation confirms a crit", async () => {
+    vi.useFakeTimers();
+    try {
+      mockIncrement.mockResolvedValue({ added: 10, crits: 1, critGain: 10 });
+      renderCookie({ count: 0, upgrades: {} });
+      const btn = screen.getByRole("button", { name: /banana/i });
+      fireEvent.click(btn);
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByText("CRIT +10")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("spawns one CRIT popup per crit in a batch", async () => {
+    vi.useFakeTimers();
+    try {
+      mockIncrement.mockResolvedValue({ added: 60, crits: 3, critGain: 20 });
+      renderCookie({ count: 0, upgrades: {} });
+      const btn = screen.getByRole("button", { name: /banana/i });
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getAllByText("CRIT +20")).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("CRIT popup uses the crit popup class", async () => {
+    vi.useFakeTimers();
+    try {
+      mockIncrement.mockResolvedValue({ added: 5, crits: 1, critGain: 5 });
+      renderCookie({ count: 0, upgrades: {} });
+      const btn = screen.getByRole("button", { name: /banana/i });
+      fireEvent.click(btn);
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      const popup = screen.getByText("CRIT +5");
+      expect(popup.className).toMatch(/popup--crit/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("shows CRIT +0 when crit fires but multiplier is 0 (whiff)", async () => {
+    vi.useFakeTimers();
+    try {
+      mockIncrement.mockResolvedValue({ added: 0, crits: 2, critGain: 0 });
+      renderCookie({ count: 0, upgrades: {} });
+      const btn = screen.getByRole("button", { name: /banana/i });
+      fireEvent.click(btn);
+      fireEvent.click(btn);
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getAllByText("CRIT +0")).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("no CRIT popup when mutation returns crits: 0", async () => {
+    vi.useFakeTimers();
+    try {
+      mockIncrement.mockResolvedValue({ added: 1, crits: 0, critGain: 0 });
+      renderCookie({ count: 0, upgrades: {} });
+      const btn = screen.getByRole("button", { name: /banana/i });
+      fireEvent.click(btn);
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.queryByText(/CRIT/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

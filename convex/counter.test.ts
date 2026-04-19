@@ -479,3 +479,114 @@ test("increment on unknown server throws unknown_server", async () => {
     }),
   ).rejects.toThrow();
 });
+
+test("increment returns { added, crits, critGain } with no crits when chance is 0", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 0,
+      cachedClickPower: 3,
+      cachedCps: 0,
+      cachedCritChance: 0,
+      cachedCritMultiplier: 5,
+      serverId,
+    });
+  });
+  const result = await t.mutation(api.counter.increment, {
+    ...SC,
+    playerId: "p",
+    count: 4,
+  });
+  expect(result).toEqual({ added: 12, crits: 0, critGain: 15 });
+});
+
+test("increment returns all-crits when chance is 1 and applies critGain", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 0,
+      cachedClickPower: 2,
+      cachedCps: 0,
+      cachedCritChance: 1,
+      cachedCritMultiplier: 4,
+      serverId,
+    });
+  });
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  let result;
+  try {
+    result = await t.mutation(api.counter.increment, {
+      ...SC,
+      playerId: "p",
+      count: 3,
+    });
+  } finally {
+    vi.restoreAllMocks();
+  }
+  expect(result).toEqual({ added: 3 * 2 * 4, crits: 3, critGain: 8 });
+  const counter = await t.query(api.counter.get, { ...SC, playerId: "p" });
+  expect(counter?.count).toBe(24);
+});
+
+test("increment whiffs when crit fires but multiplier is 0 (pays 0 per crit)", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 0,
+      cachedClickPower: 2,
+      cachedCps: 0,
+      cachedCritChance: 1,
+      cachedCritMultiplier: 0,
+      serverId,
+    });
+  });
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  let result;
+  try {
+    result = await t.mutation(api.counter.increment, {
+      ...SC,
+      playerId: "p",
+      count: 5,
+    });
+  } finally {
+    vi.restoreAllMocks();
+  }
+  expect(result).toEqual({ added: 0, crits: 5, critGain: 0 });
+  const counter = await t.query(api.counter.get, { ...SC, playerId: "p" });
+  expect(counter?.count).toBe(0);
+});
+
+test("increment rolls crit per click (mixed hit/miss)", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 0,
+      cachedClickPower: 1,
+      cachedCps: 0,
+      cachedCritChance: 0.5,
+      cachedCritMultiplier: 10,
+      serverId,
+    });
+  });
+  const spy = vi.spyOn(Math, "random");
+  spy
+    .mockReturnValueOnce(0.1)
+    .mockReturnValueOnce(0.9)
+    .mockReturnValueOnce(0.1)
+    .mockReturnValueOnce(0.9);
+  let result;
+  try {
+    result = await t.mutation(api.counter.increment, {
+      ...SC,
+      playerId: "p",
+      count: 4,
+    });
+  } finally {
+    vi.restoreAllMocks();
+  }
+  expect(result).toEqual({ added: 1 * 10 + 1 + 1 * 10 + 1, crits: 2, critGain: 10 });
+});

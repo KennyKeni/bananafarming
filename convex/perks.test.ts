@@ -2,7 +2,13 @@ import { convexTest } from "convex-test";
 import { expect, test, vi } from "vitest";
 import schema from "./schema";
 import { api } from "./_generated/api";
-import { LOOTBOX_COST, TARGETS } from "./perks/config";
+import {
+  CRITBOX_COST,
+  CRIT_CHANCE_DELTA,
+  CRIT_MULT_DELTA,
+  LOOTBOX_COST,
+  TARGETS,
+} from "./perks/config";
 import { seedServer } from "./testing/seed";
 
 const SC = { serverCode: "public", playerId: "p1" };
@@ -443,4 +449,295 @@ test("independent-mode rolls are scoped per-player", async () => {
   });
   expect(aliceResult.cursor).toBe(4);
   expect(bobResult.cursor).toBe(1);
+});
+
+test("critboxCost starts at CRITBOX_COST and scales 1.1x per open", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 10_000, serverId });
+  });
+  const a = await t.query(api.perks.critboxCost, SC);
+  expect(a.cost).toBe(CRITBOX_COST);
+  vi.spyOn(Math, "random").mockReturnValue(0.9);
+  try {
+    await t.mutation(api.perks.openCritbox, SC);
+  } finally {
+    vi.restoreAllMocks();
+  }
+  const b = await t.query(api.perks.critboxCost, SC);
+  expect(b.cost).toBeCloseTo(CRITBOX_COST * 1.1, 6);
+});
+
+test("critChance and critMultiplier queries return 0 with no rolls", async () => {
+  const t = convexTest(schema);
+  await seedServer(t);
+  const chance = await t.query(api.perks.critChance, SC);
+  const mult = await t.query(api.perks.critMultiplier, SC);
+  expect(chance).toBe(0);
+  expect(mult).toBe(0);
+});
+
+test("openCritbox inserts two perkRolls (crit + critmult), deducts cost, returns the roll", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 1000, serverId });
+  });
+  vi.spyOn(Math, "random").mockReturnValue(0.9);
+  let result;
+  try {
+    result = await t.mutation(api.perks.openCritbox, SC);
+  } finally {
+    vi.restoreAllMocks();
+  }
+  expect(result.chance).toBe(CRIT_CHANCE_DELTA);
+  expect(result.mult).toBe(CRIT_MULT_DELTA);
+
+  const rows = await t.run(async (ctx) =>
+    ctx.db.query("perkRolls").collect(),
+  );
+  const critRows = rows.filter((r) => r.target === "crit");
+  const multRows = rows.filter((r) => r.target === "critmult");
+  expect(critRows).toHaveLength(1);
+  expect(multRows).toHaveLength(1);
+  expect(critRows[0].multiplier).toBe(CRIT_CHANCE_DELTA);
+  expect(multRows[0].multiplier).toBe(CRIT_MULT_DELTA);
+
+  const counter = await t.query(api.counter.get, SC);
+  expect(counter?.count).toBe(1000 - CRITBOX_COST);
+});
+
+test("openCritbox recomputes cachedCritChance and cachedCritMultiplier", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 1000,
+      cachedClickPower: 1,
+      cachedCps: 0,
+      cachedCritChance: 0,
+      cachedCritMultiplier: 0,
+      serverId,
+    });
+  });
+  vi.spyOn(Math, "random").mockReturnValue(0.9);
+  try {
+    await t.mutation(api.perks.openCritbox, SC);
+  } finally {
+    vi.restoreAllMocks();
+  }
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  expect(counter?.cachedCritChance).toBeCloseTo(CRIT_CHANCE_DELTA, 10);
+  expect(counter?.cachedCritMultiplier).toBe(CRIT_MULT_DELTA);
+});
+
+test("openCritbox rejects insufficient_funds without mutating state", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", { count: 50, serverId });
+  });
+  await expect(t.mutation(api.perks.openCritbox, SC)).rejects.toThrow();
+  const counter = await t.query(api.counter.get, SC);
+  expect(counter?.count).toBe(50);
+  const rows = await t.run(async (ctx) =>
+    ctx.db.query("perkRolls").collect(),
+  );
+  expect(rows).toHaveLength(0);
+});
+
+test("resetCrits clears crit + critmult rows and recomputes cache", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("counter", {
+      count: 0,
+      cachedClickPower: 1,
+      cachedCps: 0,
+      cachedCritChance: 0.05,
+      cachedCritMultiplier: 3,
+      serverId,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "crit",
+      multiplier: 0.05,
+      rolledAt: 1,
+      playerId: "p1",
+      serverId,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "critmult",
+      multiplier: 3,
+      rolledAt: 2,
+      playerId: "p1",
+      serverId,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "cursor",
+      multiplier: 2,
+      rolledAt: 3,
+      playerId: "p1",
+      serverId,
+    });
+  });
+  const result = await t.mutation(api.perks.resetCrits, SC);
+  expect(result.cleared).toBe(2);
+
+  const remaining = await t.run(async (ctx) =>
+    ctx.db.query("perkRolls").collect(),
+  );
+  expect(remaining).toHaveLength(1);
+  expect(remaining[0].target).toBe("cursor");
+
+  const counter = await t.run(async (ctx) =>
+    ctx.db.query("counter").first(),
+  );
+  expect(counter?.cachedCritChance).toBe(0);
+  expect(counter?.cachedCritMultiplier).toBe(0);
+});
+
+test("resetCrits on communal wipes every player's crit rolls", async () => {
+  const t = convexTest(schema);
+  const pub = await seedServer(t, { code: "public" });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("perkRolls", {
+      target: "crit",
+      multiplier: 0.01,
+      rolledAt: 1,
+      playerId: "p1",
+      serverId: pub,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "critmult",
+      multiplier: 1,
+      rolledAt: 2,
+      playerId: "p1",
+      serverId: pub,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "crit",
+      multiplier: 0.02,
+      rolledAt: 3,
+      playerId: "p2",
+      serverId: pub,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "critmult",
+      multiplier: -1,
+      rolledAt: 4,
+      playerId: "p2",
+      serverId: pub,
+    });
+  });
+  const result = await t.mutation(api.perks.resetCrits, SC);
+  expect(result.cleared).toBe(4);
+});
+
+test("resetCrits in independent mode clears only caller's scope", async () => {
+  const t = convexTest(schema);
+  const indep = await seedServer(t, { code: "indep", mode: "independent" });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("perkRolls", {
+      target: "crit",
+      multiplier: 0.01,
+      rolledAt: 1,
+      playerId: "alice",
+      serverId: indep,
+      scopePlayerId: "alice",
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "critmult",
+      multiplier: 2,
+      rolledAt: 2,
+      playerId: "bob",
+      serverId: indep,
+      scopePlayerId: "bob",
+    });
+  });
+  const result = await t.mutation(api.perks.resetCrits, {
+    serverCode: "indep",
+    playerId: "alice",
+  });
+  expect(result.cleared).toBe(1);
+  const remaining = await t.run(async (ctx) =>
+    ctx.db.query("perkRolls").collect(),
+  );
+  expect(remaining).toHaveLength(1);
+  expect(remaining[0].scopePlayerId).toBe("bob");
+});
+
+test("resetPerks leaves crit and critmult rolls intact", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("perkRolls", {
+      target: "cursor",
+      multiplier: 2,
+      rolledAt: 1,
+      playerId: "p1",
+      serverId,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "crit",
+      multiplier: 0.03,
+      rolledAt: 2,
+      playerId: "p1",
+      serverId,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "critmult",
+      multiplier: 4,
+      rolledAt: 3,
+      playerId: "p1",
+      serverId,
+    });
+  });
+  const result = await t.mutation(api.perks.resetPerks, SC);
+  expect(result.cleared).toBe(1);
+  const remaining = await t.run(async (ctx) =>
+    ctx.db.query("perkRolls").collect(),
+  );
+  expect(remaining.map((r) => r.target).sort()).toEqual(["crit", "critmult"]);
+});
+
+test("critboxCost is player-scoped in communal mode (doesn't count other players' crit rolls)", async () => {
+  const t = convexTest(schema);
+  const pub = await seedServer(t, { code: "public" });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("perkRolls", {
+      target: "crit",
+      multiplier: 0.01,
+      rolledAt: 1,
+      playerId: "p2",
+      serverId: pub,
+    });
+    await ctx.db.insert("perkRolls", {
+      target: "critmult",
+      multiplier: 1,
+      rolledAt: 2,
+      playerId: "p2",
+      serverId: pub,
+    });
+  });
+  const result = await t.query(api.perks.critboxCost, SC);
+  expect(result.cost).toBe(CRITBOX_COST);
+});
+
+test("critboxCost ignores non-crit rolls", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("perkRolls", {
+      target: "cursor",
+      multiplier: 2,
+      rolledAt: 1,
+      playerId: "p1",
+      serverId,
+    });
+  });
+  const result = await t.query(api.perks.critboxCost, SC);
+  expect(result.cost).toBe(CRITBOX_COST);
 });

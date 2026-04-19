@@ -1,11 +1,17 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { totalClickPower, totalCps, type UpgradeKey } from "./upgrades/config";
-import { effectiveMultipliers } from "./perks/config";
+import {
+  effectiveCritChance,
+  effectiveCritMultiplier,
+  effectiveMultipliers,
+} from "./perks/config";
 
 export type CounterCacheValues = {
   cachedClickPower: number;
   cachedCps: number;
+  cachedCritChance: number;
+  cachedCritMultiplier: number;
 };
 
 export async function computeCounterCache(
@@ -33,6 +39,8 @@ export async function computeCounterCache(
   return {
     cachedClickPower: totalClickPower(ownedByKey, multipliers),
     cachedCps: totalCps(ownedByKey, multipliers),
+    cachedCritChance: effectiveCritChance(rollRows),
+    cachedCritMultiplier: effectiveCritMultiplier(rollRows),
   };
 }
 
@@ -53,13 +61,12 @@ export async function ensureCounterCache(
   serverId: Id<"servers">,
   scopePlayerId: string | undefined,
 ): Promise<CounterCacheValues> {
-  if (
-    counter.cachedClickPower != null &&
-    counter.cachedCps != null
-  ) {
+  if (counter.cachedClickPower != null && counter.cachedCps != null) {
     return {
       cachedClickPower: counter.cachedClickPower,
       cachedCps: counter.cachedCps,
+      cachedCritChance: counter.cachedCritChance ?? 0,
+      cachedCritMultiplier: counter.cachedCritMultiplier ?? 0,
     };
   }
   return await recomputeAndPatchCache(ctx, counter, serverId, scopePlayerId);
