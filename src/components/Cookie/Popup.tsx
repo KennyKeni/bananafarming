@@ -21,7 +21,7 @@ export function Popup({ x, y, label, color, variant }: Props) {
       style={
         {
           textShadow: isCrit
-            ? "0 2px 0 rgba(0, 0, 0, 0.6), 0 0 12px rgba(255, 215, 0, 0.7)"
+            ? "0 2px 0 rgba(0, 0, 0, 0.7), 0 0 14px rgba(255, 50, 50, 0.8)"
             : "0 2px 0 rgba(0, 0, 0, 0.5)",
           "--popup-x": `${x}px`,
           "--popup-y": `${y}px`,
