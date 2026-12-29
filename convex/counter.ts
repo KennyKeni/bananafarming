@@ -3,7 +3,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { attributeClick } from "./players";
-import { resolveServerScope } from "./servers/scope";
+import { resolveServerScope, resolveWritableScope } from "./servers/scope";
 import {
   computeCounterCache,
   ensureCounterCache,
@@ -46,7 +46,7 @@ export const increment = mutation({
       throw new ConvexError({ code: "invalid_count" });
     }
 
-    const scope = await resolveServerScope(ctx, args);
+    const scope = await resolveWritableScope(ctx, args);
     const now = Date.now();
 
     const unsettled = await getScopedCounter(

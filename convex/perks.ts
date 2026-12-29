@@ -16,7 +16,7 @@ import {
 } from "./perks/config";
 import type { QueryCtx, MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { resolveServerScope } from "./servers/scope";
+import { resolveServerScope, resolveWritableScope } from "./servers/scope";
 import { recomputeAndPatchCache, settleCounter } from "./counterCache";
 
 async function countPlayerRolls(
@@ -115,7 +115,7 @@ export const lootboxCost = query({
 export const openLootbox = mutation({
   args: { serverCode: v.string(), playerId: v.string() },
   handler: async (ctx, args) => {
-    const scope = await resolveServerScope(ctx, args);
+    const scope = await resolveWritableScope(ctx, args);
     const unsettled = await ctx.db
       .query("counter")
       .withIndex("by_server_and_scope", (q) =>
@@ -199,7 +199,7 @@ export const resetRolls = internalMutation({
 export const resetPerks = mutation({
   args: { serverCode: v.string(), playerId: v.string() },
   handler: async (ctx, args) => {
-    const scope = await resolveServerScope(ctx, args);
+    const scope = await resolveWritableScope(ctx, args);
     const rows = await ctx.db
       .query("perkRolls")
       .withIndex("by_server_and_scope", (q) =>
@@ -288,7 +288,7 @@ export const critMultiplier = query({
 export const openCritbox = mutation({
   args: { serverCode: v.string(), playerId: v.string() },
   handler: async (ctx, args) => {
-    const scope = await resolveServerScope(ctx, args);
+    const scope = await resolveWritableScope(ctx, args);
     const unsettled = await ctx.db
       .query("counter")
       .withIndex("by_server_and_scope", (q) =>
@@ -364,7 +364,7 @@ export const openCritbox = mutation({
 export const resetCrits = mutation({
   args: { serverCode: v.string(), playerId: v.string() },
   handler: async (ctx, args) => {
-    const scope = await resolveServerScope(ctx, args);
+    const scope = await resolveWritableScope(ctx, args);
     const rows = await ctx.db
       .query("perkRolls")
       .withIndex("by_server_and_scope", (q) =>

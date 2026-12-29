@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { UPGRADES, costAt, getUpgrade } from "./upgrades/config";
-import { resolveServerScope } from "./servers/scope";
+import { resolveServerScope, resolveWritableScope } from "./servers/scope";
 import { recomputeAndPatchCache, settleCounter } from "./counterCache";
 
 export const list = query({
@@ -33,7 +33,7 @@ export const list = query({
 export const buy = mutation({
   args: { serverCode: v.string(), playerId: v.string(), key: v.string() },
   handler: async (ctx, args) => {
-    const scope = await resolveServerScope(ctx, args);
+    const scope = await resolveWritableScope(ctx, args);
     const { key } = args;
     const config = getUpgrade(key);
     if (!config) {

@@ -3,7 +3,7 @@ import { mutation, query } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { generateName, hashPlayerId, validateName } from "./players/names";
-import { resolveServerScope } from "./servers/scope";
+import { resolveWritableScope } from "./servers/scope";
 
 const MAX_NAME_ATTEMPTS = 8;
 const RANK_SCAN_LIMIT = 5000;
@@ -97,7 +97,7 @@ export async function attributeClick(
 export const ensure = mutation({
   args: { playerId: v.string(), serverCode: v.string() },
   handler: async (ctx, args) => {
-    const scope = await resolveServerScope(ctx, args);
+    const scope = await resolveWritableScope(ctx, args);
     return await ensureProfile(ctx, args.playerId, scope.serverId);
   },
 });
@@ -139,7 +139,7 @@ export const claim = mutation({
     if (!validateName(args.name)) {
       throw new ConvexError({ code: "invalid_name" });
     }
-    const scope = await resolveServerScope(ctx, args);
+    const scope = await resolveWritableScope(ctx, args);
     await findOrCreatePlayer(ctx, args.playerId);
     const existing = await getProfile(ctx, args.playerId, scope.serverId);
     if (existing?.nameClaimedAt != null) {
@@ -193,7 +193,7 @@ export const me = query({
 export const heartbeat = mutation({
   args: { playerId: v.string(), serverCode: v.string() },
   handler: async (ctx, args) => {
-    const scope = await resolveServerScope(ctx, args);
+    const scope = await resolveWritableScope(ctx, args);
     const profile = await ensureProfile(ctx, args.playerId, scope.serverId);
     const now = Date.now();
     await ctx.db.patch(profile._id, { lastSeenAt: now });

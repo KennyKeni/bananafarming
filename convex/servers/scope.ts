@@ -31,3 +31,23 @@ export async function resolveServerScope(
       server.mode === "independent" ? args.playerId : undefined,
   };
 }
+
+// Use in every client-callable mutation. Joining is what checks a farm's
+// password, so writes to a protected farm require an existing profile.
+export async function resolveWritableScope(
+  ctx: MutationCtx,
+  args: { serverCode: string; playerId: string },
+): Promise<ScopedServer> {
+  const scope = await resolveServerScope(ctx, args);
+  const server = await ctx.db.get(scope.serverId);
+  if (server?.passwordHash) {
+    const profile = await ctx.db
+      .query("playerServerProfiles")
+      .withIndex("by_player_and_server", (q) =>
+        q.eq("playerId", args.playerId).eq("serverId", scope.serverId),
+      )
+      .first();
+    if (!profile) throw new ConvexError({ code: "password_required" });
+  }
+  return scope;
+}
