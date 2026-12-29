@@ -30,8 +30,7 @@ bunx convex deploy --env-file .env.production.local
 bunx convex deploy --env-file .env.local
 
 # Frontend (after changes in src/ or index.html)
-VITE_CONVEX_URL=https://convex.bananafarm.ing bun run build
-bunx wrangler deploy
+VITE_CONVEX_URL=https://convex.bananafarm.ing bun run deploy
 
 # One-off Convex function call against prod (e.g., reset)
 bunx convex run --env-file .env.production.local counter:reset

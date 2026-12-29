@@ -13,7 +13,7 @@ Live at [bananafarm.ing](https://bananafarm.ing).
 
 ## Stack
 
-- **Frontend:** React 19 + Vite + TypeScript, React Compiler, deployed to Cloudflare Workers via Wrangler.
+- **Frontend:** React 19 + Vite + TypeScript, React Compiler, deployed to Cloudflare Workers via the Cloudflare CLI (`cf`).
 - **Backend:** Self-hosted [Convex](https://www.convex.dev/self-hosted) (edge-runtime mutations and queries).
 - **Tests:** Vitest (jsdom for components, edge-runtime + `convex-test` for server logic). TDD throughout.
 - **Package manager:** [Bun](https://bun.sh).
@@ -82,6 +82,5 @@ Convex and the Cloudflare Worker deploy independently.
 bunx convex deploy --env-file .env.production.local
 
 # Frontend (after changes in src/ or index.html)
-VITE_CONVEX_URL=https://<your-convex-domain> bun run build
-bunx wrangler deploy
+VITE_CONVEX_URL=https://<your-convex-domain> bun run deploy
 ```
