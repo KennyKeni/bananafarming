@@ -4,7 +4,11 @@ import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { attributeClick } from "./players";
 import { resolveServerScope } from "./servers/scope";
-import { computeCounterCache, ensureCounterCache } from "./counterCache";
+import {
+  computeCounterCache,
+  ensureCounterCache,
+  settleCounter,
+} from "./counterCache";
 import { CRIT_CHANCE_BASE, CRIT_MULT_BASE } from "./perks/config";
 
 const MAX_BATCH_CLICKS = 50;
@@ -45,11 +49,12 @@ export const increment = mutation({
     const scope = await resolveServerScope(ctx, args);
     const now = Date.now();
 
-    const existing = await getScopedCounter(
+    const unsettled = await getScopedCounter(
       ctx,
       scope.serverId,
       scope.scopePlayerId,
     );
+    const existing = unsettled && (await settleCounter(ctx, unsettled));
 
     let clickPower: number;
     let critChance: number;
@@ -94,6 +99,7 @@ export const increment = mutation({
       );
       await ctx.db.insert("counter", {
         count: added,
+        tickedAt: now,
         cachedClickPower: cache.cachedClickPower,
         cachedCps: cache.cachedCps,
         cachedCritChance: cache.cachedCritChance,
@@ -127,6 +133,7 @@ export const reset = mutation({
     if (existing) {
       await ctx.db.patch(existing._id, {
         count: 0,
+        tickedAt: Date.now(),
         cachedClickPower: 1,
         cachedCps: 0,
         cachedCritChance: CRIT_CHANCE_BASE,

@@ -17,7 +17,7 @@ import {
 import type { QueryCtx, MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { resolveServerScope } from "./servers/scope";
-import { recomputeAndPatchCache } from "./counterCache";
+import { recomputeAndPatchCache, settleCounter } from "./counterCache";
 
 async function countPlayerRolls(
   ctx: QueryCtx | MutationCtx,
@@ -117,7 +117,7 @@ export const openLootbox = mutation({
   args: { serverCode: v.string(), playerId: v.string() },
   handler: async (ctx, args) => {
     const scope = await resolveServerScope(ctx, args);
-    const counter = await ctx.db
+    const unsettled = await ctx.db
       .query("counter")
       .withIndex("by_server_and_scope", (q) =>
         q
@@ -125,6 +125,7 @@ export const openLootbox = mutation({
           .eq("scopePlayerId", scope.scopePlayerId),
       )
       .first();
+    const counter = unsettled && (await settleCounter(ctx, unsettled));
     const opened = await countPlayerRolls(
       ctx,
       scope.serverId,
@@ -285,7 +286,7 @@ export const openCritbox = mutation({
   args: { serverCode: v.string(), playerId: v.string() },
   handler: async (ctx, args) => {
     const scope = await resolveServerScope(ctx, args);
-    const counter = await ctx.db
+    const unsettled = await ctx.db
       .query("counter")
       .withIndex("by_server_and_scope", (q) =>
         q
@@ -293,6 +294,7 @@ export const openCritbox = mutation({
           .eq("scopePlayerId", scope.scopePlayerId),
       )
       .first();
+    const counter = unsettled && (await settleCounter(ctx, unsettled));
     const opened = await countPlayerCritOpens(
       ctx,
       scope.serverId,

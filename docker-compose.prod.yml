@@ -1,0 +1,33 @@
+# Deployed by Dokploy from this repo. INSTANCE_SECRET is set in Dokploy.
+services:
+  backend:
+    restart: unless-stopped
+    image: ghcr.io/convex/convex-backend:518827fa7606420eab031ec30e08b0db9c6b336c
+    stop_grace_period: 60s
+    stop_signal: SIGINT
+    mem_limit: 1g
+    memswap_limit: 1g
+    expose:
+      - "3210"
+      - "3211"
+    environment:
+      INSTANCE_NAME: bananafarm
+      INSTANCE_SECRET: ${INSTANCE_SECRET:?set INSTANCE_SECRET in Dokploy}
+      CONVEX_CLOUD_ORIGIN: https://convex.bananafarm.ing
+      CONVEX_SITE_ORIGIN: https://convex-site.bananafarm.ing
+      DO_NOT_REQUIRE_SSL: "true"
+      DISABLE_BEACON: "true"
+      DOCUMENT_RETENTION_DELAY: "86400"
+      INDEX_RETENTION_DELAY: "240"
+    volumes:
+      - convex_data:/convex/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3210/version"]
+      interval: 10s
+      start_period: 60s
+      start_interval: 5s
+      retries: 12
+
+volumes:
+  convex_data:
+    name: bananafarm_convex_data

@@ -37,6 +37,8 @@ bunx wrangler deploy
 bunx convex run --env-file .env.production.local counter:reset
 ```
 
+The backend container is `docker-compose.prod.yml`, which Dokploy deploys from `main`. Commit and push before deploying functions or the Worker, so GitHub always matches production.
+
 ## Architecture
 
 ### Server-authoritative game state
@@ -48,7 +50,7 @@ Convex owns the entire game state; the frontend only reads. Three tables (`conve
 
 Three mechanics, all computed server-side:
 - **Click** (`counter.increment`): reads all `upgrades`, computes `totalClickPower(ownedByKey)`, adds that to `counter.count`. The frontend's `handleClick` only invokes the mutation — it never decides how much to add.
-- **Tick** (`tick.tickOnce` + `crons.ts`): every 2s, adds `totalCps(ownedByKey)` to `counter.count`. Internal mutation, not callable from client.
+- **Passive income** (`convex/upgrades/accrual.ts`): `cachedCps` per 2s since `counter.tickedAt`. Never write it on a schedule: a 2s cron over every farm grew the database until Convex ran out of memory. Mutations call `settleCounter` before reading or changing `count`; the client shows it through `useLiveCounter`.
 - **Buy** (`upgrades.buy`): reads `counter` + the target upgrade row, computes `costAt(baseCost, owned, costMultiplier)`, atomically deducts cost and increments `owned`. Throws `ConvexError` with `code: "insufficient_funds" | "unknown_upgrade"`.
 
 ### Upgrades config is the single source of truth
@@ -75,7 +77,7 @@ Name picking is a two-phase flow:
 1. On first load, `api.players.me` returns `null` or a row with `nameClaimedAt == null`. App mounts `<SlotMachine>` (overlay) which lets the user spin three reels (adjective + animal + 2-digit suffix) pulling from `convex/players/names.ts` pools. Clicking "Lock in" calls `api.players.claim`, which re-validates the name server-side via `validateName` (rejects anything outside the pools) — so the server can't be tricked into storing arbitrary names.
 2. `players.claim` also resolves collisions by appending 2 hex chars derived from a hash of `playerId` — deterministic per-player so retries converge.
 
-Active-player count is `api.players.activeCount`: rows with `lastSeenAt >= now - 30s`. Client sends `heartbeat` every 15s from `App.tsx`.
+Active-player count is `api.players.activeCount`: rows with `lastSeenAt >= now - 90s`. Client sends `heartbeat` every 60s from `App.tsx` while the tab is visible; the returned server time corrects the local clock.
 
 Leaderboard ranking (`api.players.topLeaderboard`) is top-10 by `clickBananas` + a "you" row. For players outside the top 10, rank is computed with an O(N) scan guarded by a 5000-row cap — above that, `you.rank` is `null` (panel falls back to "not ranked").
 

@@ -31,6 +31,7 @@ export default defineSchema({
     .index("by_server_and_lastSeen", ["serverId", "lastSeenAt"]),
   counter: defineTable({
     count: v.number(),
+    tickedAt: v.optional(v.number()),
     cachedClickPower: v.optional(v.number()),
     cachedCps: v.optional(v.number()),
     cachedCritChance: v.optional(v.number()),

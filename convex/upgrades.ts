@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { UPGRADES, costAt, getUpgrade } from "./upgrades/config";
 import { resolveServerScope } from "./servers/scope";
-import { recomputeAndPatchCache } from "./counterCache";
+import { recomputeAndPatchCache, settleCounter } from "./counterCache";
 
 export const list = query({
   args: { serverCode: v.string(), playerId: v.string() },
@@ -39,12 +39,13 @@ export const buy = mutation({
     if (!config) {
       throw new ConvexError({ code: "unknown_upgrade", key });
     }
-    const counter = await ctx.db
+    const unsettled = await ctx.db
       .query("counter")
       .withIndex("by_server_and_scope", (q) =>
         q.eq("serverId", scope.serverId).eq("scopePlayerId", scope.scopePlayerId),
       )
       .first();
+    const counter = unsettled && (await settleCounter(ctx, unsettled));
     const currentCount = counter?.count ?? 0;
     const row = await ctx.db
       .query("upgrades")

@@ -14,7 +14,7 @@ Live at [bananafarm.ing](https://bananafarm.ing).
 ## Stack
 
 - **Frontend:** React 19 + Vite + TypeScript, React Compiler, deployed to Cloudflare Workers via Wrangler.
-- **Backend:** Self-hosted [Convex](https://www.convex.dev/self-hosted) (edge-runtime mutations, queries, crons).
+- **Backend:** Self-hosted [Convex](https://www.convex.dev/self-hosted) (edge-runtime mutations and queries).
 - **Tests:** Vitest (jsdom for components, edge-runtime + `convex-test` for server logic). TDD throughout.
 - **Package manager:** [Bun](https://bun.sh).
 
@@ -29,7 +29,7 @@ Three tables in `convex/schema.ts`:
 Three mechanics, all server-computed:
 
 - **Click** (`counter.increment`) — reads upgrade state, adds `totalClickPower()` to the shared counter, attributes bananas to the player, and rate-limits clicks per-player (40 ms min interval).
-- **Tick** (`tick.tickOnce`, every 2 s via cron) — adds `totalCps()` to the shared counter.
+- **Passive income** (`convex/upgrades/accrual.ts`) — `totalCps()` every 2 s, derived from the time since `counter.tickedAt` instead of being written by a cron.
 - **Buy** (`upgrades.buy`) — atomic deduct + increment, cost grows exponentially per tier.
 
 The upgrade config (`convex/upgrades/config.ts`) is imported by both server and client — adding a tier is a single append to that file.

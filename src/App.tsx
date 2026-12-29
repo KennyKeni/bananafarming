@@ -9,6 +9,7 @@ import { FallingBananas } from "./components/FallingBananas";
 import { SlotMachine } from "./components/Slot";
 import { SettingsButton, ServerSettingsModal } from "./components/ServerSettings";
 import { usePlayerId } from "./hooks/usePlayerId";
+import { useLiveCounter } from "./hooks/useLiveCounter";
 import { usePendingOwnClicks } from "./hooks/usePendingOwnClicks";
 import { ServerProvider, useServer } from "./contexts/ServerContext";
 import {
@@ -17,8 +18,9 @@ import {
 } from "../convex/upgrades/config";
 import type { PerkTarget } from "../convex/perks/config";
 import { cn } from "./lib/cn";
+import { syncServerClock } from "./lib/serverClock";
 
-const HEARTBEAT_INTERVAL_MS = 15_000;
+const HEARTBEAT_INTERVAL_MS = 60_000;
 
 type SidePanel = "ranks" | "shop" | "perks";
 
@@ -27,7 +29,9 @@ function AppInner() {
   const { code: serverCode, server } = useServer();
   const me = useQuery(api.players.me, { playerId, serverCode });
   const activeCount = useQuery(api.players.activeCount, { serverCode });
-  const counter = useQuery(api.counter.get, { serverCode, playerId });
+  const counter = useLiveCounter(
+    useQuery(api.counter.get, { serverCode, playerId }),
+  );
   const upgrades = useQuery(api.upgrades.list, { serverCode, playerId });
   const multipliers = useQuery(api.perks.multipliers, { serverCode, playerId });
   const heartbeat = useMutation(api.players.heartbeat);
@@ -61,11 +65,19 @@ function AppInner() {
   const optimisticBananas = pendingClicks.pending * clickPower;
 
   useEffect(() => {
-    void heartbeat({ playerId, serverCode });
-    const id = setInterval(() => {
-      void heartbeat({ playerId, serverCode });
-    }, HEARTBEAT_INTERVAL_MS);
-    return () => clearInterval(id);
+    const beat = async () => {
+      if (document.hidden) return;
+      const sentAt = Date.now();
+      syncServerClock(await heartbeat({ playerId, serverCode }), sentAt);
+    };
+    void beat();
+    const id = setInterval(() => void beat(), HEARTBEAT_INTERVAL_MS);
+    const onVisible = () => void beat();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [heartbeat, playerId, serverCode]);
 
   return (

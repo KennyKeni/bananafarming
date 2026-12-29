@@ -1,5 +1,6 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { settle } from "./upgrades/accrual";
 import { totalClickPower, totalCps, type UpgradeKey } from "./upgrades/config";
 import {
   CRIT_CHANCE_BASE,
@@ -46,6 +47,17 @@ export async function computeCounterCache(
   };
 }
 
+// Banks passive income up to now. Call before reading or changing `count`.
+export async function settleCounter(
+  ctx: MutationCtx,
+  counter: Doc<"counter">,
+): Promise<Doc<"counter">> {
+  const settled = settle(counter, counter.cachedCps ?? 0, Date.now());
+  await ctx.db.patch(counter._id, settled);
+  return { ...counter, ...settled };
+}
+
+// Settles first, so income already earned keeps the old rate.
 export async function recomputeAndPatchCache(
   ctx: MutationCtx,
   counter: Doc<"counter">,
@@ -53,6 +65,7 @@ export async function recomputeAndPatchCache(
   scopePlayerId: string | undefined,
 ): Promise<CounterCacheValues> {
   const values = await computeCounterCache(ctx, serverId, scopePlayerId);
+  await settleCounter(ctx, counter);
   await ctx.db.patch(counter._id, values);
   return values;
 }

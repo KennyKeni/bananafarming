@@ -7,7 +7,7 @@ import { resolveServerScope } from "./servers/scope";
 
 const MAX_NAME_ATTEMPTS = 8;
 const RANK_SCAN_LIMIT = 5000;
-const ACTIVE_WINDOW_MS = 30_000;
+const ACTIVE_WINDOW_MS = 90_000;
 
 export async function findOrCreatePlayer(
   ctx: MutationCtx,
@@ -195,7 +195,9 @@ export const heartbeat = mutation({
   handler: async (ctx, args) => {
     const scope = await resolveServerScope(ctx, args);
     const profile = await ensureProfile(ctx, args.playerId, scope.serverId);
-    await ctx.db.patch(profile._id, { lastSeenAt: Date.now() });
+    const now = Date.now();
+    await ctx.db.patch(profile._id, { lastSeenAt: now });
+    return now;
   },
 });
 
