@@ -1,5 +1,5 @@
 import { convexTest, type TestConvex } from "convex-test";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import { seedServer } from "./testing/seed";
@@ -7,13 +7,7 @@ import { seedServer } from "./testing/seed";
 const SC = { serverCode: "public", playerId: "x" };
 
 async function runTick(t: TestConvex<typeof schema>) {
-  vi.useFakeTimers();
-  try {
-    await t.mutation(internal.tick.tickOnce, {});
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  } finally {
-    vi.useRealTimers();
-  }
+  await t.mutation(internal.tick.tickOnce, {});
 }
 
 test("tickOnce is a no-op when no counter doc exists", async () => {
@@ -262,7 +256,7 @@ test("tickOnce independent mode ticks per scopePlayerId", async () => {
   expect(bobCounter?.count).toBe(2);
 });
 
-test("tickOnce schedules work rather than running it inline", async () => {
+test("tickOnce updates all scopes inline without scheduling fan-out", async () => {
   const t = convexTest(schema);
   const serverId = await seedServer(t);
   await t.run(async (ctx) => {
@@ -273,17 +267,13 @@ test("tickOnce schedules work rather than running it inline", async () => {
       serverId,
     });
   });
-  vi.useFakeTimers();
-  try {
-    await t.mutation(internal.tick.tickOnce, {});
-    const before = await t.query(api.counter.get, SC);
-    expect(before?.count).toBe(0);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const after = await t.query(api.counter.get, SC);
-    expect(after?.count).toBe(7);
-  } finally {
-    vi.useRealTimers();
-  }
+  await t.mutation(internal.tick.tickOnce, {});
+  const after = await t.query(api.counter.get, SC);
+  expect(after?.count).toBe(7);
+  const scheduled = await t.run((ctx) =>
+    ctx.db.system.query("_scheduled_functions").collect(),
+  );
+  expect(scheduled).toHaveLength(0);
 });
 
 test("tickScope applies cachedCps to a single scope", async () => {

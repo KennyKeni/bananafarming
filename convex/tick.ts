@@ -1,5 +1,4 @@
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -22,29 +21,32 @@ async function distinctIndependentScopes(
   return [...set];
 }
 
+async function applyTickToScope(
+  ctx: MutationCtx,
+  serverId: Id<"servers">,
+  scopePlayerId: string | undefined,
+): Promise<void> {
+  const counter = await ctx.db
+    .query("counter")
+    .withIndex("by_server_and_scope", (q) =>
+      q.eq("serverId", serverId).eq("scopePlayerId", scopePlayerId),
+    )
+    .first();
+  if (!counter) return;
+  const cache = await ensureCounterCache(ctx, counter, serverId, scopePlayerId);
+  if (cache.cachedCps <= 0) return;
+  await ctx.db.patch(counter._id, {
+    count: counter.count + cache.cachedCps,
+  });
+}
+
 export const tickScope = internalMutation({
   args: {
     serverId: v.id("servers"),
     scopePlayerId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const counter = await ctx.db
-      .query("counter")
-      .withIndex("by_server_and_scope", (q) =>
-        q.eq("serverId", args.serverId).eq("scopePlayerId", args.scopePlayerId),
-      )
-      .first();
-    if (!counter) return;
-    const cache = await ensureCounterCache(
-      ctx,
-      counter,
-      args.serverId,
-      args.scopePlayerId,
-    );
-    if (cache.cachedCps <= 0) return;
-    await ctx.db.patch(counter._id, {
-      count: counter.count + cache.cachedCps,
-    });
+    await applyTickToScope(ctx, args.serverId, args.scopePlayerId);
   },
 });
 
@@ -70,17 +72,11 @@ export const tickOnce = internalMutation({
 
     for (const server of servers) {
       if (server.mode === "communal") {
-        await ctx.scheduler.runAfter(0, internal.tick.tickScope, {
-          serverId: server._id,
-          scopePlayerId: undefined,
-        });
+        await applyTickToScope(ctx, server._id, undefined);
       } else {
         const scopes = await distinctIndependentScopes(ctx, server._id);
         for (const scope of scopes) {
-          await ctx.scheduler.runAfter(0, internal.tick.tickScope, {
-            serverId: server._id,
-            scopePlayerId: scope,
-          });
+          await applyTickToScope(ctx, server._id, scope);
         }
       }
     }
