@@ -1,5 +1,5 @@
 import { v, ConvexError } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { attributeClick } from "./players";
@@ -121,7 +121,8 @@ export const increment = mutation({
   },
 });
 
-export const reset = mutation({
+// Internal: run it with `bunx convex run`, never from a client.
+export const reset = internalMutation({
   args: { serverCode: v.string(), playerId: v.string() },
   handler: async (ctx, args) => {
     const scope = await resolveServerScope(ctx, args);

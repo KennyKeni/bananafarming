@@ -56,7 +56,7 @@ export function Leaderboard({
   }
 
   const { top, you } = data;
-  const youInTop = you !== null && top.some((p) => p.playerId === playerId);
+  const youInTop = you !== null && top.some((p) => p.isYou);
 
   return (
     <>
@@ -124,21 +124,18 @@ export function Leaderboard({
               </p>
             )}
             <ol className="m-0 flex list-none flex-col gap-[0.45rem] p-0">
-              {top.map((row, i) => {
-                const isYou = row.playerId === playerId;
-                return (
-                  <LeaderboardRow
-                    key={row.playerId}
-                    playerId={row.playerId}
-                    name={row.name}
-                    clickBananas={
-                      row.clickBananas + (isYou ? optimisticBananas : 0)
-                    }
-                    rank={i + 1}
-                    isYou={isYou}
-                  />
-                );
-              })}
+              {top.map((row, i) => (
+                <LeaderboardRow
+                  key={row.id}
+                  id={row.id}
+                  name={row.name}
+                  clickBananas={
+                    row.clickBananas + (row.isYou ? optimisticBananas : 0)
+                  }
+                  rank={i + 1}
+                  isYou={row.isYou}
+                />
+              ))}
             </ol>
             {you && !youInTop && top.length > 0 && (
               <YouRow

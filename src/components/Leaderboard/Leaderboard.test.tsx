@@ -18,7 +18,7 @@ vi.mock("../../../convex/_generated/api", () => ({
 
 import { Leaderboard } from "./Leaderboard";
 
-type Row = { playerId: string; name: string; clickBananas: number; clickCount: number };
+type Row = { id: string; isYou: boolean; name: string; clickBananas: number };
 function setLeaderboard(
   top: Row[],
   you: { rank: number | null; name: string; clickBananas: number; clickCount: number } | null,
@@ -44,8 +44,8 @@ describe("Leaderboard", () => {
   test("renders the top rows with rank, name, and bananas", () => {
     setLeaderboard(
       [
-        { playerId: "a", name: "FestiveFlamingo11", clickBananas: 500, clickCount: 50 },
-        { playerId: "b", name: "SleepyOtter22", clickBananas: 300, clickCount: 30 },
+        { id: "a", isYou: false, name: "FestiveFlamingo11", clickBananas: 500 },
+        { id: "b", isYou: false, name: "SleepyOtter22", clickBananas: 300 },
       ],
       null,
     );
@@ -59,8 +59,8 @@ describe("Leaderboard", () => {
   test("highlights your row when in top 10", () => {
     setLeaderboard(
       [
-        { playerId: "me", name: "MyName01", clickBananas: 100, clickCount: 10 },
-        { playerId: "b", name: "SleepyOtter22", clickBananas: 50, clickCount: 5 },
+        { id: "me", isYou: true, name: "MyName01", clickBananas: 100 },
+        { id: "b", isYou: false, name: "SleepyOtter22", clickBananas: 50 },
       ],
       { rank: 1, name: "MyName01", clickBananas: 100, clickCount: 10 },
     );
@@ -81,7 +81,8 @@ describe("Leaderboard", () => {
 
   test("shows your row below the top when outside top 10", () => {
     const top: Row[] = Array.from({ length: 10 }, (_, i) => ({
-      playerId: `top-${i}`,
+      id: `top-${i}`,
+      isYou: false,
       name: `Top${i}`,
       clickBananas: 1000 - i,
       clickCount: 100,
@@ -210,7 +211,8 @@ describe("Leaderboard", () => {
 
   test("applies optimisticBananas to the YouRow when outside top 10", () => {
     const top: Row[] = Array.from({ length: 10 }, (_, i) => ({
-      playerId: `top-${i}`,
+      id: `top-${i}`,
+      isYou: false,
       name: `Top${i}`,
       clickBananas: 1000 - i,
       clickCount: 100,
@@ -230,8 +232,8 @@ describe("Leaderboard", () => {
   test("applies optimisticBananas to your row when inside top 10", () => {
     setLeaderboard(
       [
-        { playerId: "me", name: "Me", clickBananas: 100, clickCount: 10 },
-        { playerId: "b", name: "Other", clickBananas: 50, clickCount: 5 },
+        { id: "me", isYou: true, name: "Me", clickBananas: 100 },
+        { id: "b", isYou: false, name: "Other", clickBananas: 50 },
       ],
       { rank: 1, name: "Me", clickBananas: 100, clickCount: 10 },
     );

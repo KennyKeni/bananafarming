@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import {
   CRIT_TARGET,
   CRITMULT_TARGET,
@@ -94,7 +94,6 @@ export const recentRolls = query({
       target: r.target,
       multiplier: r.multiplier,
       rolledAt: r.rolledAt,
-      playerId: r.playerId,
     }));
   },
 });
@@ -180,7 +179,8 @@ export const openLootbox = mutation({
   },
 });
 
-export const resetRolls = mutation({
+// Internal: wipes every farm. Run it with `bunx convex run`.
+export const resetRolls = internalMutation({
   args: {},
   handler: async (ctx) => {
     const rows = await ctx.db.query("perkRolls").collect();
@@ -209,7 +209,10 @@ export const resetPerks = mutation({
       )
       .collect();
     const multiplierRows = rows.filter(
-      (r) => r.target !== CRIT_TARGET && r.target !== CRITMULT_TARGET,
+      (r) =>
+        r.playerId === args.playerId &&
+        r.target !== CRIT_TARGET &&
+        r.target !== CRITMULT_TARGET,
     );
     for (const r of multiplierRows) {
       await ctx.db.delete(r._id);
@@ -371,7 +374,9 @@ export const resetCrits = mutation({
       )
       .collect();
     const critRows = rows.filter(
-      (r) => r.target === CRIT_TARGET || r.target === CRITMULT_TARGET,
+      (r) =>
+        r.playerId === args.playerId &&
+        (r.target === CRIT_TARGET || r.target === CRITMULT_TARGET),
     );
     for (const r of critRows) {
       await ctx.db.delete(r._id);

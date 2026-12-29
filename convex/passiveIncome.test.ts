@@ -1,7 +1,7 @@
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "./schema";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { seedServer } from "./testing/seed";
 import { lootboxCostAt } from "./perks/config";
 
@@ -92,7 +92,7 @@ test("reset discards unsettled income", async () => {
   const t = convexTest(schema);
   await seed(t, { count: 5, cachedCps: 10 }, { cursor: 10 });
   vi.advanceTimersByTime(60_000);
-  await t.mutation(api.counter.reset, SC);
+  await t.mutation(internal.counter.reset, SC);
   const counter = await t.query(api.counter.get, SC);
   expect(counter?.count).toBe(0);
   expect(counter?.tickedAt).toBe(Date.now());

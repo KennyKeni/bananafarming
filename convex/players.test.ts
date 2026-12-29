@@ -411,3 +411,25 @@ test("topLeaderboard returns you=null for a player with no profile on this serve
   expect(result.you).toBeNull();
   expect(result.top.length).toBe(1);
 });
+
+test("topLeaderboard never exposes player ids", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run(async (ctx) => {
+    for (const playerId of ["secret-me", "secret-other"]) {
+      await ctx.db.insert("playerServerProfiles", {
+        playerId,
+        serverId,
+        clickBananas: 1,
+        clickCount: 1,
+        joinedAt: 0,
+      });
+    }
+  });
+  const result = await t.query(api.players.topLeaderboard, {
+    serverCode: "public",
+    playerId: "secret-me",
+  });
+  expect(result.top.filter((p) => p.isYou)).toHaveLength(1);
+  expect(JSON.stringify(result)).not.toContain("secret-");
+});

@@ -70,7 +70,7 @@ Because clicks are server-authoritative, every connected client sees the same `c
 
 ### Identity + leaderboard
 
-No auth. `src/usePlayerId.ts` generates a `crypto.randomUUID()` on first load and persists it in `localStorage` under `banana-farm:playerId` (with a try/catch + in-memory fallback for private-browsing modes that throw on `setItem`). This ID is passed to every server mutation that mutates player state (`increment`, `ensure`, `heartbeat`, `claim`).
+No auth: a `playerId` is the player's only credential, so public queries must never return one (the leaderboard sends `isYou` instead). `src/usePlayerId.ts` generates a `crypto.randomUUID()` on first load and persists it in `localStorage` under `banana-farm:playerId` (with a try/catch + in-memory fallback for private-browsing modes that throw on `setItem`). This ID is passed to every server mutation that mutates player state (`increment`, `ensure`, `heartbeat`, `claim`).
 
 Name picking is a two-phase flow:
 1. On first load, `api.players.me` returns `null` or a row with `nameClaimedAt == null`. App mounts `<SlotMachine>` (overlay) which lets the user spin three reels (adjective + animal + 2-digit suffix) pulling from `convex/players/names.ts` pools. Clicking "Lock in" calls `api.players.claim`, which re-validates the name server-side via `validateName` (rejects anything outside the pools) — so the server can't be tricked into storing arbitrary names.

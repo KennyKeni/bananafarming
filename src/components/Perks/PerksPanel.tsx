@@ -44,7 +44,7 @@ export function PerksPanel({
   onMobileToggle,
 }: Props) {
   const playerId = usePlayerId();
-  const { code: serverCode, server } = useServer();
+  const { code: serverCode } = useServer();
   const lootboxInfo = useQuery(api.perks.lootboxCost, { serverCode, playerId });
   const critboxInfo = useQuery(api.perks.critboxCost, { serverCode, playerId });
   const critChance = useQuery(api.perks.critChance, { serverCode, playerId });
@@ -145,11 +145,7 @@ export function PerksPanel({
                 disabled={false}
                 onClick={() => void resetPerks({ serverCode, playerId })}
                 testId="special-row-reset-perks"
-                summary={
-                  server?.mode === "communal"
-                    ? "clear all perk rolls on this farm"
-                    : "clear your perk rolls"
-                }
+                summary="clear your perk rolls"
               />
               <LootboxRow
                 emoji="⚡"
@@ -167,11 +163,7 @@ export function PerksPanel({
                 disabled={false}
                 onClick={() => void resetCrits({ serverCode, playerId })}
                 testId="special-row-reset-crits"
-                summary={
-                  server?.mode === "communal"
-                    ? "clear all crit rolls on this farm"
-                    : "clear your crit rolls"
-                }
+                summary="clear your crit rolls"
               />
             </ul>
             <p

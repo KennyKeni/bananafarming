@@ -206,7 +206,7 @@ test("perkRolls are scoped per-server", async () => {
   expect(pubResult.cursor).toBe(1);
 });
 
-test("resetPerks on a communal server deletes every player's rolls on that server", async () => {
+test("resetPerks on a communal server deletes only the caller's rolls on that server", async () => {
   const t = convexTest(schema);
   const pub = await seedServer(t, { code: "public" });
   const alpha = await seedServer(t, { code: "alpha" });
@@ -234,14 +234,17 @@ test("resetPerks on a communal server deletes every player's rolls on that serve
     });
   });
 
-  const result = await t.mutation(api.perks.resetPerks, SC);
-  expect(result.cleared).toBe(2);
+  const result = await t.mutation(api.perks.resetPerks, {
+    ...SC,
+    playerId: "p1",
+  });
+  expect(result.cleared).toBe(1);
 
   const remaining = await t.run(async (ctx) =>
     ctx.db.query("perkRolls").collect(),
   );
-  expect(remaining).toHaveLength(1);
-  expect(remaining[0].serverId).toBe(alpha);
+  expect(remaining).toHaveLength(2);
+  expect(remaining.map((r) => r.target).sort()).toEqual(["farm", "grandma"]);
 });
 
 test("resetPerks in independent mode deletes only the caller's rolls", async () => {
@@ -393,6 +396,7 @@ test("independent-mode perks do not bleed across player scopes", async () => {
       count: 0,
       cachedClickPower: 1,
       cachedCps: 0,
+      cachedCritChance: 0,
       serverId: indep,
       scopePlayerId: "bob",
     });
@@ -604,7 +608,7 @@ test("resetCrits clears crit + critmult rows and recomputes cache", async () => 
   expect(counter?.cachedCritMultiplier).toBe(CRIT_MULT_BASE);
 });
 
-test("resetCrits on communal wipes every player's crit rolls", async () => {
+test("resetCrits on communal clears only the caller's crit rolls", async () => {
   const t = convexTest(schema);
   const pub = await seedServer(t, { code: "public" });
   await t.run(async (ctx) => {
@@ -637,8 +641,11 @@ test("resetCrits on communal wipes every player's crit rolls", async () => {
       serverId: pub,
     });
   });
-  const result = await t.mutation(api.perks.resetCrits, SC);
-  expect(result.cleared).toBe(4);
+  const result = await t.mutation(api.perks.resetCrits, {
+    ...SC,
+    playerId: "p1",
+  });
+  expect(result.cleared).toBe(2);
 });
 
 test("resetCrits in independent mode clears only caller's scope", async () => {
@@ -829,4 +836,21 @@ test("openCritbox applies pity bias after many opens (forces positive outcomes)"
   } finally {
     spy.mockRestore();
   }
+});
+
+test("recentRolls never exposes player ids", async () => {
+  const t = convexTest(schema);
+  const serverId = await seedServer(t);
+  await t.run((ctx) =>
+    ctx.db.insert("perkRolls", {
+      target: "cursor",
+      multiplier: 2,
+      rolledAt: 1,
+      playerId: "someone-else",
+      serverId,
+    }),
+  );
+  const rolls = await t.query(api.perks.recentRolls, SC);
+  expect(rolls).toHaveLength(1);
+  expect(JSON.stringify(rolls)).not.toContain("someone-else");
 });

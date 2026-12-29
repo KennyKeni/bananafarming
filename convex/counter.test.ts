@@ -1,7 +1,7 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import schema from "./schema";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { seedServer } from "./testing/seed";
 
 const SC = { serverCode: "public" };
@@ -99,7 +99,7 @@ test("reset sets an existing counter to 0 and wipes upgrades", async () => {
     await ctx.db.insert("upgrades", { key: "cursor", owned: 5, serverId });
     await ctx.db.insert("upgrades", { key: "grandma", owned: 3, serverId });
   });
-  await t.mutation(api.counter.reset, { ...SC, playerId: "x" });
+  await t.mutation(internal.counter.reset, { ...SC, playerId: "x" });
   const result = await t.query(api.counter.get, { ...SC, playerId: "x" });
   expect(result?.count).toBe(0);
   const rows = await t.run(async (ctx) =>
@@ -111,7 +111,7 @@ test("reset sets an existing counter to 0 and wipes upgrades", async () => {
 test("reset is a no-op when counter does not exist", async () => {
   const t = convexTest(schema);
   await seedServer(t);
-  await t.mutation(api.counter.reset, { ...SC, playerId: "x" });
+  await t.mutation(internal.counter.reset, { ...SC, playerId: "x" });
   const result = await t.query(api.counter.get, { ...SC, playerId: "x" });
   expect(result).toBeNull();
 });
@@ -321,7 +321,7 @@ test("reset does NOT touch player profiles", async () => {
       joinedAt: 1,
     });
   });
-  await t.mutation(api.counter.reset, { ...SC, playerId: "x" });
+  await t.mutation(internal.counter.reset, { ...SC, playerId: "x" });
   const profiles = await t.run(async (ctx) =>
     ctx.db.query("playerServerProfiles").collect(),
   );
@@ -455,7 +455,7 @@ test("reset restores cache to defaults (clickPower 1, cps 0)", async () => {
       serverId,
     });
   });
-  await t.mutation(api.counter.reset, { ...SC, playerId: "x" });
+  await t.mutation(internal.counter.reset, { ...SC, playerId: "x" });
   const counter = await t.run(async (ctx) =>
     ctx.db.query("counter").first(),
   );

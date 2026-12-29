@@ -229,18 +229,26 @@ export const topLeaderboard = query({
       .first();
     if (!server) return { top: [], you: null };
 
-    const top = await ctx.db
+    const topProfiles = await ctx.db
       .query("playerServerProfiles")
       .withIndex("by_server_and_bananas", (q) =>
         q.eq("serverId", server._id),
       )
       .order("desc")
       .take(10);
+    // A playerId is the player's only credential, so never send one to other
+    // clients.
+    const top = topProfiles.map((p) => ({
+      id: p._id,
+      name: p.name,
+      clickBananas: p.clickBananas,
+      isYou: p.playerId === args.playerId,
+    }));
 
     const myProfile = await getProfile(ctx, args.playerId, server._id);
     if (!myProfile) return { top, you: null };
 
-    const topIndex = top.findIndex((p) => p.playerId === args.playerId);
+    const topIndex = top.findIndex((p) => p.isYou);
     if (topIndex !== -1) {
       return {
         top,

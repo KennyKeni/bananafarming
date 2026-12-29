@@ -2,7 +2,7 @@ import { cn } from "../../lib/cn";
 import { formatNumber } from "../../format";
 
 type Props = {
-  playerId: string;
+  id: string;
   name: string | undefined;
   clickBananas: number;
   rank: number;
@@ -10,7 +10,7 @@ type Props = {
 };
 
 export function LeaderboardRow({
-  playerId,
+  id,
   name,
   clickBananas,
   rank,
@@ -18,7 +18,7 @@ export function LeaderboardRow({
 }: Props) {
   return (
     <li
-      data-testid={`leaderboard-row-${playerId}`}
+      data-testid={`leaderboard-row-${id}`}
       className={cn(
         "grid items-center gap-[0.6rem] rounded-lg px-3 py-2 text-[0.95rem] tabular-nums",
         "grid-cols-[auto_1fr_auto]",
